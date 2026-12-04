@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Segregado de combustible · JJC</title>
+<link rel="icon" href="/img/logo-jjc.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/estilo.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="/comun.js"></script>
+<style>
+[hidden]{display:none !important}
+.pasos{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+.paso{background:var(--papel);border:1px solid var(--linea);border-radius:12px;padding:12px 14px}
+.paso small{display:block;font:600 11.5px 'Barlow Condensed','Barlow',sans-serif;letter-spacing:.14em;color:#2f5bd0;text-transform:uppercase}
+.paso span{font-size:13.5px;color:var(--gris2)}
+.subidas{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.zona{border:1.5px dashed #b9c6d4;border-radius:12px;padding:16px 14px;text-align:center;cursor:pointer;background:var(--campo);transition:border-color .15s}
+.zona:hover{border-color:#2f5bd0}
+.zona.lleno{border-style:solid;border-color:var(--verde);background:#f1f9f4}
+.zona .et{font:600 12.5px 'Barlow',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--azul);margin-bottom:4px}
+.zona .nom{font-size:14px;word-break:break-word}
+.zona .ayuda{font-size:12.5px;color:var(--gris2);margin-top:2px}
+.zona input{display:none}
+.opciones{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
+.opciones .campo{display:flex;align-items:center;gap:8px}
+.opciones .campo label{margin:0}
+.opciones .campo input{width:64px}
+.registro{font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--gris2);white-space:pre-wrap;margin-top:12px}
+.cifras{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+.cifra{background:var(--campo);border-radius:10px;padding:12px 14px}
+.cifra b{display:block;font:600 26px 'Barlow',sans-serif;color:var(--azul)}
+.cifra span{font-size:12.5px;color:var(--gris2);text-transform:uppercase;letter-spacing:.05em}
+.cifra.ok b{color:var(--verde)}.cifra.pend b{color:var(--ambar)}
+.cuadre{font-size:14px;margin:0 0 14px;padding:10px 12px;border-radius:9px;background:#e5f4ea;color:var(--verde)}
+.cuadre.mal{background:#fbe9e7;color:var(--rojo)}
+.tabla td{white-space:nowrap}
+.tabla td.obs{white-space:normal;min-width:240px;max-width:340px;font-size:13px;color:var(--gris)}
+.tabla tr.pend td{background:#fff8e6}
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
+.tag.ok{background:#e5f4ea;color:var(--verde)}.tag.pend{background:#fff0cc;color:var(--ambar)}
+.tabla-caja{max-height:460px;overflow:auto}
+@media(max-width:760px){.pasos,.subidas,.cifras{grid-template-columns:1fr 1fr}.pasos,.subidas{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="cabecera">
+  <img src="/img/marca-blanca.png" alt="JJC">
+  <div class="titulo"><small>ALMACÉN DE OBRA</small><b>Segregado de combustible</b></div>
+  <div class="quien"><b id="quienNombre"></b><span id="quienRol"></span></div>
+  <a class="boton-cab" href="/">← Inicio</a>
+</header>
+
+<main class="contenido">
+  <h2>Segregado de combustible · Grifo Primax</h2>
+  <p class="sub">Cruza el reporte mensual del Grifo con tu registro manual y arma el Excel por equipo. Los archivos se procesan en tu navegador; no se suben a ningún servidor.</p>
+
+  <div class="pasos">
+    <div class="paso"><small>1 · Grifo</small><span>Vale, placa, horómetro y galones</span></div>
+    <div class="paso"><small>2 · Cruce</small><span>Placa + fecha + galones → proyecto y vale interno</span></div>
+    <div class="paso"><small>3 · Segregado</small><span>Consolidado, una hoja por cisterna, pendientes y observaciones</span></div>
+  </div>
+
+  <section class="tarjeta">
+    <h3>Archivos</h3>
+    <div class="subidas">
+      <label class="zona" id="zGrifo"><div class="et">Reporte del Grifo</div><div class="nom" id="nGrifo">Elegir archivo</div><div class="ayuda">El Excel que envía Primax</div><input type="file" id="fGrifo" accept=".xlsx,.xls"></label>
+      <label class="zona" id="zManual"><div class="et">Tu registro manual</div><div class="nom" id="nManual">Elegir archivo</div><div class="ayuda">Con proyecto y N° vale de carga</div><input type="file" id="fManual" accept=".xlsx,.xls"></label>
+      <label class="zona" id="zMaestro"><div class="et">Maestro de equipos</div><div class="nom" id="nMaestro">Elegir archivo</div><div class="ayuda">Placa → Código SAP y familia (opcional)</div><input type="file" id="fMaestro" accept=".xlsx,.xls"></label>
+    </div>
+    <div class="opciones">
+      <div class="campo"><label for="tol">Tolerancia de horómetro (±)</label><input id="tol" type="number" value="3" min="0" max="20"></div>
+      <button class="boton" id="btnProcesar" disabled>Procesar y segregar</button>
+      <button class="boton claro" id="btnDescargar" hidden>Descargar Excel segregado</button>
+    </div>
+    <div class="registro" id="registro"></div>
+  </section>
+
+  <section class="tarjeta" id="resultados" hidden>
+    <h3>Resultado</h3>
+    <div class="cifras">
+      <div class="cifra"><b id="cTotal">0</b><span>Filas del Grifo</span></div>
+      <div class="cifra ok"><b id="cOk">0</b><span>Con proyecto</span></div>
+      <div class="cifra pend"><b id="cPend">0</b><span>Pendientes</span></div>
+      <div class="cifra"><b id="cObs">0</b><span>Con observación</span></div>
+    </div>
+    <p class="cuadre" id="cuadre"></p>
+    <div class="tabla-caja">
+      <table class="tabla">
+        <thead><tr><th>Estado</th><th>Método</th><th>Fecha</th><th>N° Vale</th><th>Placa</th><th>Horómetro</th><th>Galones</th><th>Proyecto</th><th>N° vale interno</th><th>Cód. SAP</th><th>Hoja destino</th><th>Observaciones</th></tr></thead>
+        <tbody id="cuerpo"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const estado = { grifo: null, manual: null, maestro: null, filas: null };
+const log = t => { $('registro').textContent += t + '\n'; };
+
+/* ───── utilidades ───── */
+const quitar = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+const normPlaca = p => quitar(p).replace(/[^A-Z0-9]/g, '');
+const aNum = x => { if (x === null || x === undefined || x === '') return null; const n = parseFloat(x); return isNaN(n) ? null : n; };
+function aFecha(v) {
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (typeof v === 'number') { const d = XLSX.SSF.parse_date_code(v); if (d) return `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`; }
+  const s = String(v || '').trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);               // dd/mm/aaaa
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return s.slice(0, 10);
+}
+const dias = (a, b) => { if (!a || !b) return null; const x = new Date(a), y = new Date(b); return isNaN(x) || isNaN(y) ? null : Math.abs((x - y) / 864e5); };
+function col(cab, incluye, excluye = []) {
+  for (let i = 0; i < cab.length; i++) {
+    const h = quitar(cab[i]); if (!h) continue;
+    if (incluye.every(k => h.includes(k)) && excluye.every(k => !h.includes(k))) return i;
+  }
+  return -1;
+}
+const leerLibro = f => new Promise((ok, mal) => {
+  const r = new FileReader();
+  r.onload = e => { try { ok(XLSX.read(e.target.result, { type: 'array', cellDates: true })); } catch (x) { mal(x); } };
+  r.onerror = mal; r.readAsArrayBuffer(f);
+});
+const filasDe = ws => XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+/* La fila de títulos puede no ser la primera (el Grifo a veces agrega encabezados arriba) */
+function conTitulos(filas, claves) {
+  for (let i = 0; i < Math.min(filas.length, 15); i++) {
+    const cab = filas[i] || [];
+    if (claves.every(k => col(cab, [k]) >= 0)) return { cab, datos: filas.slice(i + 1) };
+  }
+  return null;
+}
+
+/* ───── lectura ───── */
+function leerGrifo(wb) {
+  const t = conTitulos(filasDe(wb.Sheets[wb.SheetNames[0]]), ['FECHA', 'VALE']);
+  if (!t) throw new Error('No encuentro las columnas Fecha y N° Vale en el reporte del Grifo.');
+  const c = {
+    mes: col(t.cab, ['MES']), fecha: col(t.cab, ['FECHA']), vale: col(t.cab, ['VALE'], ['CARGA']),
+    loc: col(t.cab, ['LOCACION']), atencion: col(t.cab, ['CODIGO', 'ATENCION']), registro: col(t.cab, ['CODIGO', 'REGISTRO']),
+    hor: col(t.cab, ['KM']) >= 0 ? col(t.cab, ['KM']) : col(t.cab, ['HOR']),
+    gal: col(t.cab, ['DEPACHO']) >= 0 ? col(t.cab, ['DEPACHO']) : col(t.cab, ['DESPACHO']),
+    cond: col(t.cab, ['CONDUCTOR']), emp: col(t.cab, ['EMPRESA'])
+  };
+  const out = [];
+  t.datos.forEach(r => {
+    if (!r || r.every(x => x === null || x === '')) return;
+    /* "Código registro" es la placa real; "Código de atención" a veces trae otro código (ej. CFL-007) */
+    const placa = (c.registro >= 0 && r[c.registro]) || (c.atencion >= 0 && r[c.atencion]);
+    if (!placa || !r[c.vale]) return;
+    out.push({
+      mes: c.mes >= 0 ? r[c.mes] : '', fecha: aFecha(r[c.fecha]), vale: r[c.vale], loc: c.loc >= 0 ? r[c.loc] : '',
+      placa: String(placa), pn: normPlaca(placa), hor: aNum(c.hor >= 0 ? r[c.hor] : null), gal: aNum(c.gal >= 0 ? r[c.gal] : null),
+      cond: c.cond >= 0 ? r[c.cond] : '', emp: c.emp >= 0 ? r[c.emp] : ''
+    });
+  });
+  return out;
+}
+function leerManual(wb) {
+  const out = [];
+  wb.SheetNames.forEach(sn => {
+    const t = conTitulos(filasDe(wb.Sheets[sn]), ['PLACA', 'PROYECTO']);
+    if (!t) return;
+    const c = {
+      fecha: col(t.cab, ['FECHA']), proy: col(t.cab, ['PROYECTO']), vale: col(t.cab, ['VALE'], ['FACTURAR']), cant: col(t.cab, ['CANT']),
+      placa: col(t.cab, ['PLACA']), sap: col(t.cab, ['SAP']), desc: col(t.cab, ['DESCRIPCION']),
+      hor: col(t.cab, ['HOR']) >= 0 ? col(t.cab, ['HOR']) : col(t.cab, ['KM'])
+    };
+    t.datos.forEach(r => {
+      if (!r || !r[c.placa]) return;
+      out.push({
+        fecha: aFecha(r[c.fecha]), proy: r[c.proy], vale: c.vale >= 0 ? r[c.vale] : '', cant: aNum(c.cant >= 0 ? r[c.cant] : null),
+        pn: normPlaca(r[c.placa]), sap: c.sap >= 0 ? r[c.sap] : '', desc: c.desc >= 0 ? r[c.desc] : '',
+        hor: aNum(c.hor >= 0 ? r[c.hor] : null)
+      });
+    });
+  });
+  return out;
+}
+function leerMaestro(wb) {
+  const mapa = {};
+  wb.SheetNames.forEach(sn => {
+    if (!quitar(sn).includes('LIVIANO')) return;
+    const t = conTitulos(filasDe(wb.Sheets[sn]), ['PLACA']);
+    if (!t) return;
+    const c = { placa: col(t.cab, ['PLACA']), sap: col(t.cab, ['SAP']), desc: col(t.cab, ['DESCRIPCION']), fam: col(t.cab, ['FAMILIA']) };
+    t.datos.forEach(r => {
+      if (!r || !r[c.placa]) return;
+      mapa[normPlaca(r[c.placa])] = { sap: c.sap >= 0 ? r[c.sap] : '', desc: c.desc >= 0 ? r[c.desc] : '', fam: c.fam >= 0 ? r[c.fam] : '' };
+    });
+  });
+  return mapa;
+}
+
+/* ───── cruce ───── */
+function cruzar(grifo, manual, maestro, tol) {
+  const porPlaca = {};
+  manual.forEach(m => (porPlaca[m.pn] = porPlaca[m.pn] || []).push(m));
+  return grifo.map(g => {
+    const cand = porPlaca[g.pn] || [];
+    let mejor = null, dif = null, metodo = '';
+    /* 1. placa + fecha (±1 día) + galones */
+    if (g.gal !== null) cand.forEach(c => {
+      if (c.cant === null) return;
+      const d = dias(g.fecha, c.fecha); if (d === null || d > 1) return;
+      const x = Math.abs(c.cant - g.gal);
+      if (x <= 0.5 && (dif === null || x < dif)) { mejor = c; dif = x; metodo = 'fecha_gal'; }
+    });
+    /* 2. placa + horómetro con tolerancia */
+    if (!mejor && g.hor !== null) { dif = null; cand.forEach(c => {
+      if (c.hor === null) return;
+      const x = Math.abs(c.hor - g.hor);
+      if (x <= tol && (dif === null || x < dif)) { mejor = c; dif = x; metodo = 'horom'; }
+    }); }
+    /* 3. placa + galones casi exactos, sin importar la fecha */
+    if (!mejor && g.gal !== null) { dif = null; cand.forEach(c => {
+      if (c.cant === null) return;
+      const x = Math.abs(c.cant - g.gal);
+      if (x <= 0.02 && (dif === null || x < dif)) { mejor = c; dif = x; metodo = 'galones'; }
+    }); }
+
+    const ma = maestro[g.pn] || null;
+    const sap = (mejor && mejor.sap) || (ma && ma.sap) || '';
+    const desc = (mejor && mejor.desc) || (ma && ma.desc) || '';
+    const fam = (ma && ma.fam) || '';
+    const cisterna = quitar(fam).includes('CISTERNA') || quitar(desc).includes('CISTERNA DE COMBUSTIBLE');
+    const obs = [];
+    if (!mejor) obs.push('Sin coincidencia en el registro manual: revisar y asignar proyecto a mano.');
+    else {
+      const d = dias(g.fecha, mejor.fecha);
+      if (d !== null && d >= 1) obs.push(`Fecha del Grifo difiere ${d} día(s) de tu registro (${g.fecha} vs ${mejor.fecha}).`);
+      if (g.hor !== null && mejor.hor !== null && Math.abs(g.hor - mejor.hor) > tol)
+        obs.push(`Horómetro del Grifo (${g.hor}) difiere de tu registro (${mejor.hor}); posible error de digitación del Grifo.`);
+      if (metodo === 'galones') obs.push('Cruzado solo por galones exactos (no coincidió fecha ni horómetro): verificar que sea el vale correcto.');
+    }
+    return {
+      estado: mejor ? 'OK' : 'PENDIENTE', metodo, obs: obs.join(' '), mes: g.mes, fecha: g.fecha, vale: g.vale, loc: g.loc,
+      placa: g.placa, hor: g.hor, gal: g.gal, proyecto: mejor ? mejor.proy : 'PENDIENTE DE ASIGNAR', valeInterno: mejor ? mejor.vale : '',
+      despacho: mejor ? mejor.cant : g.gal, sap, desc, cond: g.cond, emp: g.emp, cisterna,
+      hoja: cisterna ? `${sap || 'SIN-SAP'} ${g.placa}`.trim() : 'CONSOLIDADO'
+    };
+  });
+}
+
+/* ───── interfaz ───── */
+function zona(idZona, idInput, idNombre, clave) {
+  $(idInput).addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    $(idNombre).textContent = f.name; $(idZona).classList.add('lleno');
+    try { estado[clave] = await leerLibro(f); } catch (x) { log('No se pudo leer ' + f.name + ': ' + x.message); estado[clave] = null; }
+    $('btnProcesar').disabled = !(estado.grifo && estado.manual);
+  });
+}
+zona('zGrifo', 'fGrifo', 'nGrifo', 'grifo'); zona('zManual', 'fManual', 'nManual', 'manual'); zona('zMaestro', 'fMaestro', 'nMaestro', 'maestro');
+
+const METODOS = { fecha_gal: 'Fecha + galones', horom: 'Horómetro', galones: 'Solo galones' };
+$('btnProcesar').addEventListener('click', () => {
+  $('registro').textContent = '';
+  try {
+    const grifo = leerGrifo(estado.grifo), manual = leerManual(estado.manual), maestro = estado.maestro ? leerMaestro(estado.maestro) : {};
+    log(`Grifo: ${grifo.length} filas · Registro manual: ${manual.length} filas · Maestro: ${Object.keys(maestro).length} placas.`);
+    if (!estado.maestro) log('Sin maestro de equipos: no se podrá separar las cisternas en sus propias hojas.');
+    estado.filas = cruzar(grifo, manual, maestro, parseFloat($('tol').value) || 0);
+    mostrar();
+  } catch (x) { log('Error: ' + x.message); }
+});
+
+function mostrar() {
+  const f = estado.filas, ok = f.filter(x => x.estado === 'OK').length;
+  $('cTotal').textContent = f.length; $('cOk').textContent = ok; $('cPend').textContent = f.length - ok;
+  $('cObs').textContent = f.filter(x => x.obs).length;
+  const cons = f.filter(x => !x.cisterna).length, cis = f.length - cons;
+  const hojas = new Set(f.filter(x => x.cisterna).map(x => x.hoja)).size;
+  const c = $('cuadre'); c.className = 'cuadre';
+  c.textContent = `Cuadre: ${cons} en CONSOLIDADO + ${cis} en ${hojas} hoja(s) de cisterna = ${cons + cis} de ${f.length} filas del Grifo.`;
+  $('cuerpo').innerHTML = f.map(r => `<tr class="${r.estado === 'PENDIENTE' ? 'pend' : ''}">
+    <td><span class="tag ${r.estado === 'OK' ? 'ok' : 'pend'}">${r.estado}</span></td><td>${METODOS[r.metodo] || '—'}</td>
+    <td>${escapar(r.fecha)}</td><td>${escapar(r.vale)}</td><td>${escapar(r.placa)}</td><td>${r.hor ?? ''}</td><td>${r.gal ?? ''}</td>
+    <td>${escapar(r.proyecto)}</td><td>${escapar(r.valeInterno)}</td><td>${escapar(r.sap)}</td><td>${escapar(r.hoja)}</td><td class="obs">${escapar(r.obs)}</td></tr>`).join('');
+  $('resultados').hidden = false; $('btnDescargar').hidden = false;
+}
+
+$('btnDescargar').addEventListener('click', () => {
+  const f = estado.filas; if (!f) return;
+  const cab = ['ESTADO', 'MES', 'FECHA', 'PROYECTO', 'N°VALE (GRIFO)', 'N°VALE INTERNO', 'DESPACHO', 'LOCACION', 'PLACA', 'HOR./KM', 'GALONES (GRIFO)', 'COD. SAP', 'DESCRIPCION EQUIPO', 'CONDUCTOR', 'EMPRESA A FACTURAR'];
+  const fila = r => [r.estado, r.mes, r.fecha, r.proyecto, r.vale, r.valeInterno, r.despacho, r.loc, r.placa, r.hor, r.gal, r.sap, r.desc, r.cond, r.emp];
+  const libro = XLSX.utils.book_new();
+  const agregar = (nombre, filas) => XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet([cab, ...filas.map(fila)]), nombre.replace(/[\\\/?*\[\]:]/g, '').slice(0, 31) || 'HOJA');
+  agregar('CONSOLIDADO', f.filter(r => !r.cisterna));
+  const grupos = {};
+  f.filter(r => r.cisterna).forEach(r => (grupos[r.hoja] = grupos[r.hoja] || []).push(r));
+  Object.keys(grupos).forEach(n => agregar(n, grupos[n]));
+  const pend = f.filter(r => r.estado === 'PENDIENTE'); if (pend.length) agregar('PENDIENTES', pend);
+  const conObs = f.filter(r => r.obs);
+  if (conObs.length) {
+    const ws = XLSX.utils.aoa_to_sheet([['N°VALE (GRIFO)', 'PLACA', 'FECHA (GRIFO)', 'HOR./KM (GRIFO)', 'GALONES (GRIFO)', 'MÉTODO DE CRUCE', 'OBSERVACIÓN'],
+      ...conObs.map(r => [r.vale, r.placa, r.fecha, r.hor, r.gal, METODOS[r.metodo] || 'Sin coincidencia', r.obs])]);
+    ws['!cols'] = [{ wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 20 }, { wch: 70 }];
+    XLSX.utils.book_append_sheet(libro, ws, 'OBSERVACIONES');
+  }
+  XLSX.writeFile(libro, `Segregado_Combustible_${new Date().toISOString().slice(0, 10)}.xlsx`);
+});
+
+/* Arranque: solo personal con sesión */
+(async () => {
+  const yo = await exigirSesion();
+  $('quienNombre').textContent = yo.nombre;
+  $('quienRol').textContent = ROLES[yo.rol] + (yo.es_admin ? ' · Administrador' : '');
+})();
+</script>
+</body>
+</html>
