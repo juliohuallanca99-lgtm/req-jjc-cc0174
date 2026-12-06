@@ -440,8 +440,12 @@ const COLUMNAS = {
   'material': 'material', 'descripcion del material': 'descripcion', 'descripcion': 'descripcion', 'centro': 'centro',
   'almacen': 'almacen_sap', 'fase de proyecto': 'fase', 'lote': 'lote', 'unidad medida base': 'unidad', 'unidad': 'unidad',
   'libre utilizacion': 'cantidad', 'moneda': 'moneda', 'valor libre util.': 'valor', 'valor libre util': 'valor',
-  'precio variable': 'precio', 'usuario': 'usuario', 'ubicacion': 'ubicacion', 'proyeco': 'proyecto', 'proyecto': 'proyecto'
+  'precio variable': 'precio', 'usuario': 'usuario', 'ubicacion': 'ubicacion', 'proyeco': 'proyecto', 'proyecto': 'proyecto',
+  // formato «Inventario» de SAP: la fase / elemento PEP viene en «Número de stock especial» (columna E)
+  'numero de stock especial': 'fase', 'n° de stock especial': 'fase', 'stock especial': 'fase', 'elemento pep': 'fase', 'pep': 'fase',
+  'fase': 'fase', 'nombre 1': 'proyecto', 'cantidad': 'cantidad', 'unidad de medida base': 'unidad'
 };
+let columnasLeidas = {}, sinStock = 0;
 const claveDe = f => [f.material, f.centro || '', f.almacen_sap || '', f.fase || '', f.lote || ''].join('|');
 
 $('btnCargar').addEventListener('click', () => { $('archivo').value = ''; $('archivo').click(); });
@@ -457,6 +461,8 @@ $('archivo').addEventListener('change', async () => {
     }
     if (!filas) throw new Error('No encontré la columna «Material». Revisa que sea el reporte de stock de SAP.');
     const texto = v => (v === null || v === undefined) ? '' : String(v).trim();
+    columnasLeidas = {};
+    for (const k of Object.keys(filas[0])) { const c = COLUMNAS[sinTildes(k)]; if (c && !columnasLeidas[c]) columnasLeidas[c] = k; }
     filasCarga = filas.map(r => {
       const f = {};
       for (const [k, v] of Object.entries(r)) { const c = COLUMNAS[sinTildes(k)]; if (c) f[c] = v; }
@@ -465,8 +471,11 @@ $('archivo').addEventListener('change', async () => {
       if (/^\d{1,3}$/.test(f.centro)) f.centro = f.centro.padStart(4, '0');
       for (const k of ['cantidad', 'valor', 'precio']) { const n = Number(String(f[k] ?? '').replace(/,/g, '')); f[k] = isFinite(n) ? n : 0; }
       return f;
-    }).filter(f => f.material);
-    if (!filasCarga.length) throw new Error('El archivo no tiene materiales.');
+    }).filter(f => f.material);                       // quita las filas de subtotales de SAP (sin código)
+    const todas = filasCarga.length;
+    filasCarga = filasCarga.filter(f => f.cantidad > 0); // las líneas en 0 no se cargan: si ya existían, quedan en 0
+    sinStock = todas - filasCarga.length;
+    if (!filasCarga.length) throw new Error('El archivo no tiene materiales con stock.');
 
     $('cFallo').textContent = '';
     $('cConfirmar').dataset.archivo = file.name;
@@ -493,11 +502,22 @@ function previa() {
     }
     const salen = delAlm.filter(x => x.en_sap && !claves.has([x.material, x.centro || '', x.almacen_sap || '', x.fase || '', x.lote || ''].join('|'))).length;
     const conservan = filasCarga.filter(f => { const a = actual.get(claveDe(f)); return a && (a.ubicacion || a.usuario); }).length;
+    // Protección: un archivo sin columna de fase separaría mal las líneas que ya tienen fase
+    const conFaseAntes = delAlm.filter(x => x.en_sap && x.fase).length;
+    const peligro = !columnasLeidas.fase && conFaseAntes > 0;
+    $('cConfirmar').disabled = peligro;
+    const col = k => columnasLeidas[k] ? `«${escapar(columnasLeidas[k])}»` : '<span style="color:var(--rojo)">no está</span>';
     $('cResumen').innerHTML = `<div class="prev">
       Archivo: <b>${escapar(nombreArch)}</b> → <b>${escapar(nombreAlm(alm))}</b>${delAlm.length ? '' : ' (primera carga de este almacén)'}<br>
-      Líneas en el archivo: <b>${num(filasCarga.length, 0)}</b><br>
+      Columnas leídas: código ${col('material')} · cantidad ${col('cantidad')} · <b>fase / PEP ${col('fase')}</b> · almacén SAP ${col('almacen_sap')} · lote ${col('lote')}<br>
+      Líneas con stock en el archivo: <b>${num(filasCarga.length, 0)}</b>${sinStock ? ` · en 0 (no se cargan): <b>${num(sinStock, 0)}</b>` : ''}<br>
       Nuevas: <b>${num(nuevas, 0)}</b> · Con cambio de cantidad: <b>${num(cambian, 0)}</b> · Ya no figuran (quedan en 0): <b>${num(salen, 0)}</b><br>
-      Conservan su ubicación / usuario: <b>${num(conservan, 0)}</b></div>`;
+      Conservan su ubicación / usuario: <b>${num(conservan, 0)}</b></div>
+      ${peligro ? `<div class="prev" style="background:#fdeeec;border-left:4px solid var(--rojo);margin-top:8px">
+        ⚠️ <b>Este archivo no trae la columna de fase</b> (Fase de proyecto o Número de stock especial). ${num(conFaseAntes, 0)} líneas de este almacén sí tienen fase:
+        si lo cargas, entrarían como líneas nuevas sin fase y las actuales quedarían en 0.
+        <label style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="cForzar"> Entiendo, cargar de todos modos</label></div>` : ''}`;
+  $('cForzar')?.addEventListener('change', () => { $('cConfirmar').disabled = !$('cForzar').checked; });
 }
 $('cConfirmar').addEventListener('click', async () => {
   const btn = $('cConfirmar'); btn.disabled = true; btn.textContent = 'Cargando…';
