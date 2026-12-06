@@ -487,7 +487,7 @@ function pintarRq() {
   $('btnEnviar').hidden = !editable;
   $('btnEliminar').hidden = !(editable && rq.id && !rq.rq_num);
   $('btnItem').hidden = !editable;
-  $('itemsAyuda').textContent = editable ? 'Escribe en «Descripción» o «Código» y elige de la lista. Si no existe en SAP, marca «Nuevo».' : '';
+  pintarAyudaItems();
   $('pieAyuda').textContent = editable ? 'Los cambios se guardan al pulsar «Guardar borrador» o al firmar.' : '';
   $('eHuella').textContent = rq.hash_contenido ? `Huella de seguridad SHA-256: ${rq.hash_contenido} · cerrado el ${fechaHora(rq.bloqueado_en)}` : '';
 }
@@ -570,6 +570,16 @@ $('btnItem').addEventListener('click', () => { items.push(itemVacio()); pintarIt
 
 /* ── Buscador SAP (autocompletar) ── */
 let catLista = null;   // catálogo en el equipo: se baja en segundo plano la primera vez
+let catEstado = 'Preparando el catálogo SAP…';
+function prepararCatalogo() {
+  catalogoLocal()
+    .then(l => { catLista = l; catEstado = `Catálogo SAP listo en este equipo: ${l.length.toLocaleString('es-PE')} códigos.`; })
+    .catch(() => { catLista = null; catEstado = 'Buscando directo en el servidor (el catálogo no se pudo guardar en este equipo).'; })
+    .finally(() => { if (editable && $('itemsAyuda')) pintarAyudaItems(); });
+}
+function pintarAyudaItems() {
+  $('itemsAyuda').textContent = editable ? `Escribe en «Descripción» o «Código» y elige de la lista. Si no existe en SAP, marca «Nuevo». ${catEstado}` : '';
+}
 let acCaja = null, acSel = -1, acRes = [], acTimer, acFila = null, acInput = null;
 // la lista flota sobre la página (la tabla tiene desplazamiento y la recortaba)
 function ubicarAc() {
@@ -586,10 +596,14 @@ function cerrarAc() { acCaja?.remove(); acCaja = null; acSel = -1; }
 async function buscarSap(input) {
   const q = input.value.trim(); acFila = input.closest('tr');
   if (q.replace(/[*%\s]/g, '').length < 2) { cerrarAc(); return; }
-  let data, count;
+  let data = [], count = 0;
   if (catLista) ({ res: data, total: count } = buscarEnCatalogo(catLista, q, 40));   // instantáneo, en el equipo
-  else ({ data, count } = await buscarServidor(q));
-  if (document.activeElement !== input) return;
+  if (!count) {                                   // sin catálogo en el equipo o sin resultados: pregunta al servidor
+    const r = await buscarServidor(q);
+    if (r.error) { aviso('No se pudo buscar en el catálogo: ' + mensajeError(r.error), 'error'); }
+    else { data = r.data || []; count = r.count ?? data.length; }
+  }
+  if (document.activeElement !== input && !input.matches(':focus')) return;
   mostrarAc(input, data, count);
 }
 async function buscarServidor(q) {
@@ -822,7 +836,7 @@ $('btnConfirmarFirma').addEventListener('click', async () => {
   etapas = e.data || []; proyectos = p.data || [];
   (pf.data || []).forEach(x => perfiles.set(x.id, x));
   const qs = new URLSearchParams(location.search);
-  catalogoLocal().then(l => { catLista = l; }).catch(() => {});
+  prepararCatalogo();
   if (qs.has('nuevo')) verRq(null);
   else if (qs.get('id')) verRq(qs.get('id'));
   else verLista();

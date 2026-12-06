@@ -104,24 +104,32 @@ async function _bdGuardar(k, v) {
   catch { /* sin almacenamiento local: se usa solo en memoria */ }
 }
 const normTxt = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function _leerTexto(txt) {
+  return (typeof txt === 'string' && txt ? txt.split('\n') : []).map(l => {
+    const [codigo, descripcion, unidad] = l.split('\t');
+    return { codigo: codigo || '', descripcion: descripcion || '', unidad: unidad || '', n: normTxt(descripcion) };
+  }).filter(x => x.codigo && x.descripcion);
+}
 function catalogoLocal() {
   if (_catalogo) return _catalogo;
   _catalogo = (async () => {
     const { data: ver, error } = await sb.rpc('catalogo_version');
     if (error) throw error;
-    let g = await _bdLeer('catalogo');
-    if (!g || g.ver !== ver) {
-      const { data: txt, error: e2 } = await sb.rpc('catalogo_compacto');
-      if (e2) throw e2;
-      g = { ver, txt: txt || '' };
-      _bdGuardar('catalogo', g);
+    const esperado = Number(String(ver).split('|').pop()) || 0;      // la versión trae cuántos códigos debe haber
+    const completo = l => l.length > 0 && (!esperado || l.length >= esperado * 0.99);
+    const g = await _bdLeer('catalogo');
+    if (g && g.ver === ver) {
+      const l = _leerTexto(g.txt);
+      if (completo(l)) return l;                                      // copia del equipo, verificada
     }
-    return (g.txt ? g.txt.split('\n') : []).map(l => {
-      const [codigo, descripcion, unidad] = l.split('\t');
-      return { codigo, descripcion, unidad, n: normTxt(descripcion) };
-    });
+    const { data: txt, error: e2 } = await sb.rpc('catalogo_compacto');
+    if (e2) throw e2;
+    const l = _leerTexto(txt);
+    if (!completo(l)) throw new Error(`Catálogo incompleto (${l.length} de ${esperado})`);
+    _bdGuardar('catalogo', { ver, txt });
+    return l;
   })();
-  _catalogo.catch(() => { _catalogo = null; });
+  _catalogo.catch(e => { console.warn('Catálogo en el equipo no disponible:', e); _catalogo = null; });
   return _catalogo;
 }
 /* Busca por inicio de código o por palabras (en cualquier orden; acepta * como comodín) */

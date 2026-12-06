@@ -98,6 +98,7 @@ const catNombre = d => CATS[d] || `Otros (${d}…)`;
 const num = n => Number(n || 0).toLocaleString('es-PE');
 const fechaHora = f => f ? new Date(f).toLocaleString('es-PE', { dateStyle: 'medium', timeStyle: 'short' }) : '';
 let yo, editor = false, filas = [], archivoNombre = '', busqueda = 0, catLista = null;
+const catVacio = () => {};   // sin resultados en el equipo: se confirma en el servidor (sigue abajo)
 
 /* ═════ Búsqueda (en el servidor: son más de 60 mil códigos) ═════ */
 function resaltar(t, palabras) {
@@ -111,6 +112,8 @@ async function buscar() {
   if (catLista && !tipo && q.replace(/[*%\s]/g, '').length >= 2) {      // búsqueda instantánea en el equipo
     const base = cat ? catLista.filter(x => x.codigo.startsWith(cat)) : catLista;
     const { res, total } = buscarEnCatalogo(base, q, 100);
+    if (!total) { catVacio(); }
+    else {
     const palabras = /^\d+$/.test(q) ? [] : normTxt(q).replace(/[*%]/g, ' ').split(/\s+/).filter(Boolean);
     $('contador').textContent = total ? `${num(total)} código${total === 1 ? '' : 's'}${total > 100 ? ' · mostrando los primeros 100, escribe más para afinar' : ''}` : '';
     $('cuerpo').innerHTML = res.map(r => `<tr>
@@ -118,6 +121,7 @@ async function buscar() {
       <td>${resaltar(r.descripcion, palabras)}</td><td>${escapar(r.unidad)}</td><td class="col-tipo"></td><td class="col-grupo"></td></tr>`).join('')
       || '<tr><td colspan="5" class="vacio">Ningún código coincide.</td></tr>';
     return;
+    }
   }
   let c = sb.from('catalogo_sap').select('codigo,descripcion,unidad,tipo_material,grupo,activo', { count: 'exact' });
   let palabras = [];
