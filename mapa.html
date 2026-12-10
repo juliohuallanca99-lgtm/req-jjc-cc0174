@@ -360,7 +360,7 @@ function construir() {
   const { m, enArea } = porUbic();
   const movil = caja.clientWidth < 640;
   // cerco rojo
-  construirMuro(); construirFilasConos();
+  construirMuro(); construirPorton(); construirFilasConos();
   for (const z of ZONAS) {
     const g = new THREE.Group(); g.position.set(z.c[0], 0, z.c[1]); g.userData.zona = z.id; grupo.add(g);
     if (z.tipo === 'area') { construirArea(z, g, enArea.get(z.id) || [], movil); continue; }
@@ -452,9 +452,15 @@ const texMuro = lienzo(256, 128, (x, w, h) => {      // bloques de concreto con 
   x.fillStyle = 'rgba(90,80,70,.12)'; for (let i = 0; i < 160; i++) x.fillRect(Math.random() * w, Math.random() * h, 2, 2);
 });
 const matCoronaMuro = new THREE.MeshStandardMaterial({ color: 0x9d968b, roughness: .9 });
+// ingreso peatonal (foto de Julio): puerta metálica de una hoja junto al contenedor, y a su lado malla
+// metálica hasta la esquina de productos químicos. Muro norte: x = 22.3 a 23.4 m puerta; 23.4 m → esquina, malla.
+const PUERTA = { x1: 22.3, x2: 23.4 };
+const zMuroNorte = x => { const [[ax, az], [bx, bz]] = CERCO; return az + (bz - az) * (x - ax) / (bx - ax); };
+const pN = x => [x, zMuroNorte(x)];
+const TRAMOS_MALLA = [[pN(PUERTA.x2), CERCO[1]]];
+const TRAMOS_MURO = [[CERCO[0], pN(PUERTA.x1)], ...CERCO.slice(2).map((p, i) => [CERCO[i + 1], p])];
 function construirMuro() {
-  for (let i = 0; i < CERCO.length - 1; i++) {
-    const [x1, z1] = CERCO[i], [x2, z2] = CERCO[i + 1];
+  for (const [[x1, z1], [x2, z2]] of TRAMOS_MURO) {
     const L = Math.hypot(x2 - x1, z2 - z1); if (L < .05) continue;
     const t = texMuro.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(L / 1.6, ALTO_MURO / .8); t.needsUpdate = true;
     const m = new THREE.Mesh(new THREE.BoxGeometry(L + ANCHO_MURO, ALTO_MURO, ANCHO_MURO), new THREE.MeshStandardMaterial({ map: t, roughness: .95 }));
@@ -463,14 +469,88 @@ function construirMuro() {
     cor.position.set((x1 + x2) / 2, ALTO_MURO + .04, (z1 + z2) / 2); cor.rotation.y = m.rotation.y; grupo.add(cor);
   }
 }
-const cercaMuro = (pos, r) => {   // ¿choca con el muro? (para caminar)
-  for (let i = 0; i < CERCO.length - 1; i++) {
-    const [ax, az] = CERCO[i], [bx, bz] = CERCO[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
-    const u = THREE.MathUtils.clamp(((pos.x - ax) * dx + (pos.z - az) * dz) / l2, 0, 1);
-    if (Math.hypot(pos.x - ax - u * dx, pos.z - az - u * dz) < r) return true;
-  }
+const distSeg = (pos, [ax, az], [bx, bz]) => {
+  const dx = bx - ax, dz = bz - az, u = THREE.MathUtils.clamp(((pos.x - ax) * dx + (pos.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(pos.x - ax - u * dx, pos.z - az - u * dz);
+};
+const cercaMuro = (pos, r) => {   // ¿choca con el muro, con el portón cerrado o con una fila de conos y barras? (para caminar)
+  for (const [a, b] of TRAMOS_MURO) if (distSeg(pos, a, b) < r) return true;
+  for (const [a, b] of TRAMOS_MALLA) if (distSeg(pos, a, b) < .3) return true;
+  if (!porton.abierto && distSeg(pos, pN(PUERTA.x1), pN(PUERTA.x2)) < .3) return true;
+  for (const l of LINEAS_CONOS) for (let i = 0; i < l.length - 1; i++) if (distSeg(pos, l[i], l[i + 1]) < .3) return true;
   return false;
 };
+
+/* ═════ Puerta peatonal metálica (se abre y cierra tocándola), malla y tablero eléctrico ═════ */
+const porton = { abierto: false, hojas: [] };
+const matGalv = new THREE.MeshStandardMaterial({ color: 0xc3c7c9, metalness: .55, roughness: .45 });
+const texHojaPuerta = lienzo(128, 256, (x, w, h) => {     // plancha galvanizada con nervios verticales
+  x.fillStyle = '#b9bec1'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 6; i++) { const px = 10 + i * 20; const g = x.createLinearGradient(px, 0, px + 12, 0); g.addColorStop(0, '#d9dddf'); g.addColorStop(1, '#8e9599'); x.fillStyle = g; x.fillRect(px, 6, 12, h - 12); }
+  x.fillStyle = 'rgba(80,70,55,.18)'; for (let i = 0; i < 60; i++) x.fillRect(Math.random() * w, h * .7 + Math.random() * h * .3, 3, 2);
+});
+const texCartel = lienzo(96, 160, (x, w, h) => {
+  x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = '#1e8a46'; x.fillRect(4, 4, w - 8, h - 8);
+  x.fillStyle = '#fff'; x.font = 'bold 13px Arial'; x.textAlign = 'center';
+  ['MOMENTO DE', 'ATENCIÓN'].forEach((t, i) => x.fillText(t, w / 2, 30 + i * 16));
+  x.fillRect(14, 70, w - 28, 3); x.fillRect(14, 82, w - 28, 3); x.fillRect(14, 120, w - 28, 22);
+});
+const texMalla = lienzo(64, 64, (x, w, h) => {
+  x.clearRect(0, 0, w, h); x.strokeStyle = '#a99a7e'; x.lineWidth = 3;
+  x.strokeRect(1.5, 1.5, w - 3, h - 3);
+});
+function construirPorton() {
+  porton.hojas = [];
+  const a = new THREE.Vector3(...pN(PUERTA.x1).flatMap((v, i) => i ? [0, v] : [v])), b = new THREE.Vector3(...pN(PUERTA.x2).flatMap((v, i) => i ? [0, v] : [v]));
+  const ang = -Math.atan2(b.z - a.z, b.x - a.x), ancho = a.distanceTo(b), alto = 2.2;
+  // marco rectangular de tubo
+  const marco = new THREE.Group(); marco.position.copy(a); marco.rotation.y = ang; grupo.add(marco);
+  [[.08, alto, .08, .04, alto / 2], [.08, alto, .08, ancho - .04, alto / 2], [ancho, .08, .08, ancho / 2, alto - .04]].forEach(([w, h, d, x, y]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), matGalv); m.position.set(x, y, 0); marco.add(m);
+  });
+  // hoja: gira en el lado del contenedor y abre hacia afuera (norte), como en la foto
+  const piv = new THREE.Group(); piv.position.set(.09, 0, 0); marco.add(piv);
+  const hoja = new THREE.Group(); piv.add(hoja);
+  const hw = ancho - .2;
+  const plancha = new THREE.Mesh(new THREE.BoxGeometry(hw, alto - .14, .04), [matGalv, matGalv, matGalv, matGalv, new THREE.MeshStandardMaterial({ map: texHojaPuerta, metalness: .5, roughness: .5 }), new THREE.MeshStandardMaterial({ map: texHojaPuerta, metalness: .5, roughness: .5 })]);
+  plancha.position.set(hw / 2, (alto - .14) / 2 + .03, 0); hoja.add(plancha);
+  const asa = new THREE.Mesh(new THREE.TorusGeometry(.08, .012, 6, 12, Math.PI), new THREE.MeshStandardMaterial({ color: 0x8a8f93, metalness: .8 }));
+  asa.rotation.set(0, 0, -Math.PI / 2); asa.position.set(hw - .12, 1.05, -.05); hoja.add(asa);
+  const cartel = new THREE.Mesh(new THREE.PlaneGeometry(.3, .5), new THREE.MeshBasicMaterial({ map: texCartel })); cartel.position.set(hw * .55, 1.45, -.025); cartel.rotation.y = Math.PI; hoja.add(cartel);
+  hoja.traverse(o => { if (o.isMesh) o.userData.porton = true; });
+  hoja.userData.lado = 1; porton.hojas.push(hoja);
+  hoja.rotation.y = porton.abierto ? 1.75 : 0;
+  // piso de adoquines a ambos lados de la puerta
+  const tAdo = lienzo(64, 64, (x, w, h) => { x.fillStyle = '#7d756a'; x.fillRect(0, 0, w, h); x.fillStyle = '#9a9184'; for (let f = 0; f < 4; f++) for (let c = 0; c < 2; c++) x.fillRect(c * 32 + (f % 2) * 16 + 1, f * 16 + 1, 30, 14); });
+  tAdo.wrapS = tAdo.wrapT = THREE.RepeatWrapping; tAdo.repeat.set(3, 4);
+  const ado = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.2), new THREE.MeshStandardMaterial({ map: tAdo, roughness: .95 }));
+  ado.rotation.x = -Math.PI / 2; ado.position.set((a.x + b.x) / 2, .008, (a.z + b.z) / 2); grupo.add(ado);
+  // malla metálica con postes, de la puerta a la esquina
+  for (const [[x1, z1], [x2, z2]] of TRAMOS_MALLA) {
+    const L = Math.hypot(x2 - x1, z2 - z1), hM = 2.5;
+    const t = texMalla.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(L / .12, hM / .12); t.needsUpdate = true;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(L, hM), new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: .4, side: THREE.DoubleSide, metalness: .3, roughness: .7 }));
+    m.position.set((x1 + x2) / 2, hM / 2, (z1 + z2) / 2); m.rotation.y = -Math.atan2(z2 - z1, x2 - x1); grupo.add(m);
+    const n = Math.ceil(L / 2.5);
+    for (let k = 0; k <= n; k++) { const f = k / n, pz = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, hM + .1, 8), matGalv); pz.position.set(x1 + (x2 - x1) * f, (hM + .1) / 2, z1 + (z2 - z1) * f); grupo.add(pz); }
+  }
+  // tablero eléctrico en el muro, junto a la puerta (lado de afuera), con sus luces verdes y rojas
+  const tab = new THREE.Group(); tab.position.set(a.x - .75, 0, a.z - ANCHO_MURO / 2 - .09); tab.rotation.y = ang; grupo.add(tab);
+  const caja = new THREE.Mesh(new THREE.BoxGeometry(.75, .7, .16), new THREE.MeshStandardMaterial({ color: 0xd8d6c6, roughness: .7 })); caja.position.y = 1.45; tab.add(caja);
+  [[0x22ff66, 1.66], [0xff3322, 1.56]].forEach(([c, y]) => [-.18, 0, .18].forEach(x => {
+    const l = new THREE.Mesh(new THREE.SphereGeometry(.025, 10, 8), new THREE.MeshBasicMaterial({ color: c })); l.position.set(x, y, -.085); tab.add(l);
+  }));
+  const peligro = new THREE.Mesh(new THREE.PlaneGeometry(.16, .2), new THREE.MeshBasicMaterial({ map: lienzo(64, 80, (x, w, h) => {
+    x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = '#f2c200'; x.beginPath(); x.moveTo(w / 2, 6); x.lineTo(w - 6, 52); x.lineTo(6, 52); x.fill();
+    x.fillStyle = '#111'; x.font = 'bold 26px Arial'; x.textAlign = 'center'; x.fillText('⚡', w / 2, 46); x.font = 'bold 9px Arial'; x.fillText('ATENCIÓN', w / 2, 68);
+  }) })); peligro.position.set(.25, 1.25, -.085); peligro.rotation.y = Math.PI; tab.add(peligro);
+}
+function moverPorton(dt) {
+  for (const h of porton.hojas) {
+    const meta = porton.abierto ? 1.75 : 0;
+    h.rotation.y += (meta - h.rotation.y) * Math.min(1, dt * 3);
+  }
+}
 
 /* ═════ Conos con barra amarilla y negra alrededor de los patios ═════ */
 const ALTO_CONO = .72, ALTO_BARRA = .62;
@@ -518,17 +598,23 @@ const LINEAS_CONOS = [
 ];
 const matLineaBlanca = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: .8 });
 function construirFilasConos() {
-  const pts = [];
+  const pts = [], tramos = [];
   for (const l of LINEAS_CONOS) for (let i = 0; i < l.length - 1; i++) {
     const [ax, az] = l[i], [bx, bz] = l[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 2.3));
     for (let k = (i === 0 ? 0 : 1); k <= n; k++) pts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+    for (let k = 0; k < n; k++) tramos.push([[ax + (bx - ax) * k / n, az + (bz - az) * k / n], [ax + (bx - ax) * (k + 1) / n, az + (bz - az) * (k + 1) / n]]);
     const raya = new THREE.Mesh(new THREE.BoxGeometry(L, .012, .12), matLineaBlanca);
     raya.position.set((ax + bx) / 2, .006, (az + bz) / 2); raya.rotation.y = -Math.atan2(bz - az, bx - ax); grupo.add(raya);
   }
   const uniq = pts.filter((p, i) => pts.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < .4) === i);
   const conos = new THREE.InstancedMesh(geoCono, matCono, uniq.length), bases = new THREE.InstancedMesh(geoBaseCono, matBaseCono, uniq.length), m = new THREE.Matrix4();
   uniq.forEach(([x, z], i) => { m.makeTranslation(x, .05, z); conos.setMatrixAt(i, m); m.makeTranslation(x, .025, z); bases.setMatrixAt(i, m); });
-  grupo.add(conos, bases);
+  const barras = new THREE.InstancedMesh(geoBarra, matBarra, tramos.length), q = new THREE.Quaternion(), eY = new THREE.Vector3(0, 1, 0);
+  tramos.forEach(([[x1, z1], [x2, z2]], i) => {
+    q.setFromAxisAngle(eY, -Math.atan2(z2 - z1, x2 - x1));
+    m.compose(new THREE.Vector3((x1 + x2) / 2, ALTO_BARRA, (z1 + z2) / 2), q, new THREE.Vector3(Math.hypot(x2 - x1, z2 - z1) - .1, 1, 1)); barras.setMatrixAt(i, m);
+  });
+  grupo.add(conos, bases, barras);
 }
 
 // áreas sin casilleros (galpón, Marcobre, químicos, patios): se pintan con el estado de sus materiales
@@ -739,7 +825,7 @@ new ResizeObserver(ajustar).observe(caja);
 let t0 = 0;
 (function animar(t) {
   requestAnimationFrame(animar);
-  pasoCaminar(t);
+  moverPorton(Math.min(.1, (t - (animar.tp || t)) / 1000)); animar.tp = t; pasoCaminar(t);
   if (!caminando) controles.update();
   // techos: se ven desde lejos; al acercarse se ocultan para mirar los anaqueles
   const verTechos = caminando || (camara.position.distanceTo(controles.target) > 22 && camara.position.y > 6);
@@ -758,9 +844,10 @@ render.domElement.addEventListener('pointerup', e => {
   ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camara);
   const clicables = [...celdas.values()].map(c => c.mesh).concat([...areas.values()].map(a => a.mesh));
-  grupo.traverse(o => { if (o.userData.area && !clicables.includes(o)) clicables.push(o); });
+  grupo.traverse(o => { if ((o.userData.area || o.userData.porton) && !clicables.includes(o)) clicables.push(o); });
   const hit = ray.intersectObjects(clicables)[0];
   if (!hit) return;
+  if (hit.object.userData.porton) { porton.abierto = !porton.abierto; aviso(porton.abierto ? 'Puerta abierta' : 'Puerta cerrada', 'info'); return; }
   if (hit.object.userData.area) { mostrarArea(hit.object.userData.area); return; }
   const c = hit.object.userData.codigo; elegirAnaquel(celdas.get(c).anaquel, false); mostrarCelda(c);
 });
