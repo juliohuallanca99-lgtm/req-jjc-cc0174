@@ -32,8 +32,26 @@
 .etq3d.area{background:#5b4a32;border-color:#5b4a32;cursor:pointer;pointer-events:auto}
 .etq3d.area.sel{background:#f0b400;border-color:#c99400;color:#111}
 .etq3d.anaq.sel{background:#f0b400;border-color:#c99400;color:#111}
-.ayuda3d{position:absolute;left:10px;bottom:10px;font-size:12px;color:var(--gris);background:rgba(255,255,255,.85);padding:4px 8px;border-radius:6px}
-.vistas{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.ayuda3d{position:absolute;left:10px;bottom:10px;margin-right:62px;font-size:12px;color:var(--gris);background:rgba(255,255,255,.85);padding:4px 8px;border-radius:6px}
+.vistas{position:absolute;right:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 20px)}
+.vistas button.activo{background:var(--azul);color:#fff;border-color:var(--azul)}
+.zoom3d{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
+.zoom3d button{width:42px;height:42px;border:1px solid #b9c6d4;background:#fff;border-radius:10px;font:700 22px/1 'Barlow',sans-serif;color:var(--azul);cursor:pointer}
+.joy{position:absolute;left:18px;bottom:46px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.35);border:2px solid rgba(255,255,255,.8);touch-action:none;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.joy i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(0,31,98,.75);border:2px solid #fff}
+/* pantalla completa: el 3D ocupa toda la pantalla y la lista del casillero flota encima */
+body.completa{overflow:hidden}
+body.completa .lienzo-caja{position:fixed;inset:0;height:auto;border-radius:0;border:0;z-index:900}
+body.completa #panel{position:fixed;z-index:950;right:12px;top:58px;width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 140px);box-shadow:0 10px 30px -10px rgba(0,0,0,.45)}
+body.completa #panel.sin-sel{display:none}
+body.completa .leyenda{position:fixed;z-index:950;left:10px;top:10px;margin:0;background:rgba(255,255,255,.9);padding:6px 10px;border-radius:8px;max-width:calc(100vw - 380px)}
+.panel .cerrar{float:right;border:0;background:#eef2f7;border-radius:8px;width:30px;height:30px;font-size:16px;cursor:pointer;color:var(--gris)}
+@media(max-width:700px){
+  body.completa #panel{top:auto;bottom:0;right:0;left:0;width:auto;max-height:42vh;border-radius:14px 14px 0 0}
+  body.completa .leyenda{display:none}
+  .vistas button{padding:5px 8px;font-size:12px}
+  .vistas button span{display:none}
+}
 .vistas button{border:1px solid #b9c6d4;background:#fff;border-radius:8px;padding:5px 10px;font:600 13px 'Barlow',sans-serif;color:var(--azul);cursor:pointer}
 .leyenda{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--gris);margin:8px 2px 0}
 .leyenda i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
@@ -104,12 +122,19 @@
         <div class="vistas">
           <button type="button" id="vGeneral">Vista general</button>
           <button type="button" id="vArriba">Desde arriba</button>
+          <button type="button" id="vCaminar" title="Recorrer el almacén como una persona">🚶 Caminar</button>
+          <button type="button" id="vCompleta" title="Pantalla completa">⛶ <span>Pantalla completa</span></button>
         </div>
-        <div class="ayuda3d">Arrastra para girar · rueda o dos dedos para acercar · toca un casillero para ver sus materiales</div>
+        <div class="zoom3d" id="zoom3d">
+          <button type="button" id="zMas" aria-label="Acercar">＋</button>
+          <button type="button" id="zMenos" aria-label="Alejar">−</button>
+        </div>
+        <div class="joy" id="joy" hidden><i id="joyBola"></i></div>
+        <div class="ayuda3d" id="ayuda3d">Arrastra para girar · rueda o dos dedos para acercar · toca un casillero para ver sus materiales</div>
       </div>
       <div class="leyenda" id="leyenda"></div>
     </div>
-    <aside class="panel" id="panel">
+    <aside class="panel sin-sel" id="panel">
       <h3>Elige un casillero</h3>
       <p class="sub2">Toca un casillero en el 3D o en el frente del anaquel para ver sus materiales.</p>
     </aside>
@@ -137,7 +162,8 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
    Plano: x = este, z = sur (norte hacia arriba en la vista "Desde arriba"), en metros.
    Las posiciones salen del plano ALMACEN_PRINCIPAL.pdf alineado con la foto del dron (contenedores de 40 pies = 12.19 m).
    Código de ubicación: ANAQUEL + NIVEL + POSICIÓN  →  E2A = anaquel E, nivel 2, posición A.
-   Nivel 1 = abajo; posiciones de izquierda a derecha mirando el anaquel. */
+   Nivel 1 = abajo (piso). Posición A = adelante, junto a la puerta; B, C, D, E… avanzan hacia el fondo.
+   En el anaquel del fondo de la oficina (D) las posiciones van de izquierda a derecha. */
 const FOTO_AEREA = '/mapa-aereo.jpg';   // foto del dron, alineada con el plano (subir junto a mapa.html)
 const PX = (x, y) => [x / 12.1, y / 13.04];
 const ZONAS = [
@@ -337,12 +363,13 @@ function construir() {
       }
       const hNiv = (hAn - .1) / niv, wPos = largoAn / pos;
       for (let n = 0; n <= niv; n++) { const b = new THREE.Mesh(new THREE.BoxGeometry(largoAn, .025, prof), matMarco); b.position.set(0, .08 + n * hNiv, 0); ga.add(b); }
-      // casilleros (posición A a la izquierda mirando el anaquel de frente)
+      // casilleros: A junto a la puerta y hacia el fondo (en 'izq' el −x local mira a la puerta; en 'der', el +x)
+      const sentido = a.lado === 'der' ? -1 : 1;
       for (let n = 1; n <= niv; n++) for (let p = 0; p < pos; p++) {
         const codigo = a.id + n + LETRAS[p];
         const ls = m.get(codigo) || [];
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(wPos * .86, hNiv * .62, prof * .78), matDe(estado(ls)));
-        mesh.position.set(-largoAn / 2 + wPos * (p + .5), .08 + (n - 1) * hNiv + hNiv * .36, 0);
+        mesh.position.set(sentido * (-largoAn / 2 + wPos * (p + .5)), .08 + (n - 1) * hNiv + hNiv * .36, 0);
         mesh.userData = { codigo };
         ga.add(mesh);
         celdas.set(codigo, { mesh, anaquel: a.id, nivel: n, pos: LETRAS[p] });
@@ -442,8 +469,148 @@ function vista(tipo) {
   }
   controles.update();
 }
-$('vGeneral').onclick = () => vista('general');
-$('vArriba').onclick = () => vista('arriba');
+$('vGeneral').onclick = () => { salirCaminar(); vista('general'); };
+$('vArriba').onclick = () => { salirCaminar(); vista('arriba'); };
+
+/* Pantalla completa: el 3D ocupa toda la pantalla (en iPhone, que no permite pantalla completa, igual se expande) */
+function ponerCompleta(si) {
+  document.body.classList.toggle('completa', si);
+  $('vCompleta').classList.toggle('activo', si);
+  $('vCompleta').querySelector('span').textContent = si ? 'Salir' : 'Pantalla completa';
+  try {
+    if (si && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    if (!si && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  } catch {}
+  setTimeout(ajustar, 60);
+}
+$('vCompleta').onclick = () => ponerCompleta(!document.body.classList.contains('completa'));
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('completa')) ponerCompleta(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('completa') && !document.fullscreenElement) ponerCompleta(false); });
+
+/* Acercar / alejar con botones (además de la rueda o los dos dedos) */
+function zoom(f) {
+  if (caminando) { const d = new THREE.Vector3(); camara.getWorldDirection(d); d.y = 0; d.normalize(); mover(d.multiplyScalar(f < 1 ? 1.5 : -1.5)); return; }
+  const v = camara.position.clone().sub(controles.target).multiplyScalar(f);
+  if (v.length() < controles.minDistance || v.length() > controles.maxDistance) return;
+  camara.position.copy(controles.target).add(v); controles.update();
+}
+$('zMas').onclick = () => zoom(.75); $('zMenos').onclick = () => zoom(1.33);
+// la rueda del mouse sobre el 3D nunca mueve la página
+caja.addEventListener('wheel', e => e.preventDefault(), { passive: false });
+
+/* ═════ Caminar en primera persona ═════
+   Computadora: W A S D o flechas para caminar, arrastrar para mirar, Shift para ir rápido.
+   Celular: joystick para caminar, deslizar el dedo para mirar. Ojos a 1.60 m. */
+let caminando = false, yaw = 0, pitch = 0;
+const OJOS = 1.6, teclas = new Set(), joyV = new THREE.Vector2();
+function entrarCaminar() {
+  caminando = true; controles.enabled = false;
+  $('vCaminar').classList.add('activo'); $('vCaminar').textContent = '🛰️ Vista libre';
+  $('joy').hidden = !matchMedia('(pointer:coarse)').matches;
+  $('ayuda3d').textContent = matchMedia('(pointer:coarse)').matches ? 'Joystick para caminar · desliza para mirar · toca un casillero para ver sus materiales'
+    : 'W A S D o flechas para caminar · arrastra para mirar · Shift para ir rápido · clic en un casillero para ver sus materiales';
+  // si la cámara ya está cerca del suelo, se empieza ahí; si no, frente a la puerta de la oficina mirando hacia adentro
+  if (camara.position.y < 5) { camara.position.y = OJOS; const d = new THREE.Vector3(); camara.getWorldDirection(d); yaw = Math.atan2(-d.x, -d.z); pitch = 0; }
+  else { const o = ZONAS.find(z => z.oficina); camara.position.set(o.c[0] + o.largo / 2 + 5, OJOS, o.c[1] - 1.1); yaw = Math.PI / 2; pitch = -.05; }
+  aplicarMirada(); techos.forEach(t => t.visible = true);
+}
+function salirCaminar() {
+  if (!caminando) return;
+  caminando = false; controles.enabled = true; teclas.clear(); joyV.set(0, 0);
+  anaqueles.forEach(a => a.etiqueta.element.style.visibility = '');
+  $('vCaminar').classList.remove('activo'); $('vCaminar').textContent = '🚶 Caminar'; $('joy').hidden = true;
+  $('ayuda3d').textContent = 'Arrastra para girar · rueda o dos dedos para acercar · toca un casillero para ver sus materiales';
+  const d = new THREE.Vector3(); camara.getWorldDirection(d);
+  controles.target.copy(camara.position).add(d.multiplyScalar(3)); controles.update();
+}
+$('vCaminar').onclick = () => caminando ? salirCaminar() : entrarCaminar();
+function aplicarMirada() { camara.rotation.set(pitch, yaw, 0, 'YXZ'); }
+function mirarHacia(p) { const d = p.clone().sub(camara.position); yaw = Math.atan2(-d.x, -d.z); pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); aplicarMirada(); }
+
+// choques: no se atraviesan paredes; a los contenedores se entra por la puerta y a la oficina por su puerta
+function libre(pos) {
+  for (const z of ZONAS) {
+    const c = new THREE.Vector2(pos.x - z.c[0], pos.z - z.c[1]);
+    if (z.tipo === 'area') {
+      if (z.forma === 'caja' && Math.abs(c.x) < z.w / 2 + .25 && Math.abs(c.y) < z.d / 2 + .25) return false;
+      continue;
+    }
+    // a coordenadas del contenedor (puerta en +z local)
+    const lx = z.puerta === 'este' ? -c.y : c.x, lz = z.puerta === 'este' ? c.x : c.y;
+    const W = z.ancho / 2, L = z.largo / 2, m = .25;
+    const dentro = Math.abs(lx) < W + m && Math.abs(lz) < L + m;
+    if (!dentro) continue;
+    const pasillo = z.oficina ? W - .75 : W - .6;           // entre los anaqueles
+    const fondo = -L + (z.anaqueles.some(a => a.lado === 'fondo') ? .85 : .3);
+    if (lz > L - m) {                                         // en el vano de la puerta
+      const puerta = z.oficina ? Math.abs(lx - z.ancho * .16) < .45 : Math.abs(lx) < pasillo;
+      if (!puerta) return false;
+      continue;
+    }
+    if (Math.abs(lx) > pasillo || lz < fondo) return false;
+  }
+  return true;
+}
+function mover(d) {
+  const p = camara.position.clone().add(d);
+  if (libre(p)) { camara.position.copy(p); return; }
+  // se desliza a lo largo de la pared
+  const px = camara.position.clone().add(new THREE.Vector3(d.x, 0, 0)), pz = camara.position.clone().add(new THREE.Vector3(0, 0, d.z));
+  if (libre(px)) camara.position.copy(px); else if (libre(pz)) camara.position.copy(pz);
+}
+addEventListener('keydown', e => {
+  if (!caminando || e.target.matches('input,select,textarea')) return;
+  const k = e.key.toLowerCase();
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { teclas.add(k); e.preventDefault(); }
+});
+addEventListener('keyup', e => teclas.delete(e.key.toLowerCase()));
+addEventListener('blur', () => teclas.clear());
+// mirar arrastrando (mouse o dedo) sobre el 3D
+let mira = null;
+render.domElement.addEventListener('pointerdown', e => { if (caminando) { mira = { x: e.clientX, y: e.clientY, id: e.pointerId }; } });
+addEventListener('pointermove', e => {
+  if (!caminando || !mira || e.pointerId !== mira.id) return;
+  const k = e.pointerType === 'touch' ? .006 : .0045;
+  // como Street View: se "agarra" la imagen y se arrastra
+  yaw += (e.clientX - mira.x) * k; pitch = THREE.MathUtils.clamp(pitch + (e.clientY - mira.y) * k, -1.2, 1.2);
+  mira.x = e.clientX; mira.y = e.clientY; aplicarMirada();
+});
+addEventListener('pointerup', e => { if (mira && e.pointerId === mira.id) mira = null; });
+// joystick del celular
+(() => {
+  const j = $('joy'), b = $('joyBola'); let id = null;
+  const leer = e => { const r = j.getBoundingClientRect(); const v = new THREE.Vector2(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+    if (v.length() > 44) v.setLength(44); b.style.transform = `translate(${v.x}px,${v.y}px)`; joyV.set(v.x / 44, v.y / 44); };
+  j.addEventListener('pointerdown', e => { id = e.pointerId; j.setPointerCapture(id); leer(e); e.stopPropagation(); });
+  j.addEventListener('pointermove', e => { if (e.pointerId === id) leer(e); });
+  const fin = e => { if (e.pointerId !== id) return; id = null; joyV.set(0, 0); b.style.transform = ''; };
+  j.addEventListener('pointerup', fin); j.addEventListener('pointercancel', fin);
+})();
+let tPrev = performance.now();
+function pasoCaminar(t) {
+  const dt = Math.min(.1, (t - tPrev) / 1000); tPrev = t;
+  if (!caminando) return;
+  // las letras de anaqueles lejanos (o detrás de paredes) se ocultan para no confundir
+  pasoCaminar.n = (pasoCaminar.n || 0) + 1;
+  if (pasoCaminar.n % 10 === 1) {
+    const w = new THREE.Vector3();
+    anaqueles.forEach(a => { a.grupo.getWorldPosition(w); a.etiqueta.element.style.visibility = w.distanceTo(camara.position) < 9 ? '' : 'hidden'; });
+  }
+  let ad = 0, lado = 0;
+  if (teclas.has('w') || teclas.has('arrowup')) ad += 1;
+  if (teclas.has('s') || teclas.has('arrowdown')) ad -= 1;
+  if (teclas.has('a')) lado -= 1;
+  if (teclas.has('d')) lado += 1;
+  if (teclas.has('arrowleft')) { yaw += 1.8 * dt; aplicarMirada(); }
+  if (teclas.has('arrowright')) { yaw -= 1.8 * dt; aplicarMirada(); }
+  ad -= joyV.y; lado += joyV.x;
+  if (!ad && !lado) return;
+  const vel = (teclas.has('shift') ? 5 : 2.2) * dt;
+  const fr = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), der = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const d = fr.multiplyScalar(ad).add(der.multiplyScalar(lado));
+  if (d.length() > 1) d.normalize();
+  mover(d.multiplyScalar(vel));
+}
 
 function ajustar() {
   const w = caja.clientWidth, h = caja.clientHeight;
@@ -453,9 +620,10 @@ new ResizeObserver(ajustar).observe(caja);
 let t0 = 0;
 (function animar(t) {
   requestAnimationFrame(animar);
-  controles.update();
+  pasoCaminar(t);
+  if (!caminando) controles.update();
   // techos: se ven desde lejos; al acercarse se ocultan para mirar los anaqueles
-  const verTechos = camara.position.distanceTo(controles.target) > 22 && camara.position.y > 6;
+  const verTechos = caminando || (camara.position.distanceTo(controles.target) > 22 && camara.position.y > 6);
   if (techos[0] && techos[0].visible !== verTechos) techos.forEach(t => t.visible = verTechos);
   // los casilleros resaltados por la búsqueda laten suavemente
   if (resaltadas.size) { const k = 1 + Math.sin(t / 220) * .08; resaltadas.forEach(c => objResalte(c)?.scale.setScalar(c[0] === 'Z' ? 1 + (k - 1) * .4 : k)); }
@@ -494,7 +662,8 @@ const matResalteDe = e => matDe(e);   // el casillero elegido conserva su color 
 function pintarPanel(titulo, sub, ls) {
   const q = normTxt($('buscar').value.trim());
   const cont = ls.filter(l => l.fisico != null).length;
-  $('panel').innerHTML = `<h3>${escapar(titulo)}</h3><span class="sub2">${escapar(sub)}</span>
+  $('panel').classList.remove('sin-sel');
+  $('panel').innerHTML = `<button class="cerrar" type="button" onclick="this.parentElement.classList.add('sin-sel')" aria-label="Cerrar">✕</button><h3>${escapar(titulo)}</h3><span class="sub2">${escapar(sub)}</span>
     ${modoInv && ls.length ? `<div class="prog"><i style="width:${(cont * 100 / ls.length).toFixed(0)}%"></i></div><span class="sub2">${cont} de ${ls.length} contados</span>` : ''}
     <span class="sub2" style="margin:6px 0 2px">${ls.length ? `${ls.length} material${ls.length === 1 ? '' : 'es'}` : 'Casillero vacío'}</span>
     ${ls.map(l => {
@@ -528,7 +697,7 @@ function elegirAnaquel(id, mover) {
         <b>${c}</b><span>${ls.length ? `${ls.length} mat.${modoInv ? ` · ${cont}/${ls.length}` : ''}` : 'vacío'}</span></button>`;
     }
   }
-  h += `<div></div>` + Array.from({ length: a.pos }, (_, p) => `<div class="niv">${LETRAS[p]}</div>`).join('');
+  h += `<div></div>` + Array.from({ length: a.pos }, (_, p) => `<div class="niv">${LETRAS[p]}${p === 0 && id !== 'D' ? ' · puerta' : p === a.pos - 1 && id !== 'D' ? ' · fondo' : ''}</div>`).join('');
   $('grilla').innerHTML = h;
   if (mover) enfocar(a.grupo);
 }
@@ -540,6 +709,7 @@ function enfocar(obj) {
   const p = new THREE.Vector3(); obj.getWorldPosition(p);
   if (obj.userData.area) {
     const z = areas.get(obj.userData.area).zona, r = Math.max(z.w, z.d);
+    if (caminando) salirCaminar();
     controles.target.set(p.x, 0, p.z); camara.position.set(p.x + r * .9 + 3, r * .8 + 4, p.z + r * .3 + 2); controles.update(); return;
   }
   const esCelda = !!obj.userData.codigo;
@@ -561,6 +731,7 @@ function enfocar(obj) {
     pos.copy(cont.localToWorld(loc));
   }
   camara.position.copy(pos);
+  if (caminando) { camara.position.y = OJOS; if (!libre(camara.position)) camara.position.copy(p.clone().add(frente.clone().multiplyScalar(.7)).setY(OJOS)); mirarHacia(p); return; }
   controles.update();
 }
 // marco amarillo alrededor del casillero elegido
