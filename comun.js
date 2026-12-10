@@ -132,14 +132,61 @@ function catalogoLocal() {
   _catalogo.catch(e => { console.warn('Catálogo en el equipo no disponible:', e); _catalogo = null; });
   return _catalogo;
 }
-/* Busca por inicio de código o por palabras (en cualquier orden; acepta * como comodín) */
+/* Cuántas letras separan a de b (cambiada, sobrante, faltante o dos invertidas); max+1 si son más de max */
+function _distancia(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const m = a.length, n = b.length;
+  let pp = null, p = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const c = [i]; let fila = i;
+    for (let j = 1; j <= n; j++) {
+      let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, pp[j - 2] + 1);
+      c.push(v); if (v < fila) fila = v;
+    }
+    if (fila > max) return max + 1;
+    pp = p; p = c;
+  }
+  return Math.min(p[n], max + 1);
+}
+const _palabrasDe = new WeakMap();
+function _vocabulario(lista) {
+  let v = _palabrasDe.get(lista);
+  if (!v) { v = new Set(); for (const x of lista) for (const w of x.n.split(/[^a-z0-9ñ/."]+/)) if (w.length >= 3) v.add(w); v = [...v]; _palabrasDe.set(lista, v); }
+  return v;
+}
+/* Busca por inicio de código o por palabras (en cualquier orden; acepta * como comodín).
+   Si no encuentra nada, corrige letras cambiadas («lisotn» → «liston») y deja de lado
+   las palabras que no aparecen en ninguna descripción («liston de material»). */
 function buscarEnCatalogo(lista, texto, max = 40) {
   const t = normTxt(texto).replace(/[*%]/g, ' ').trim();
   if (!t) return { res: [], total: 0 };
   if (/^\d+$/.test(t)) { const r = lista.filter(x => x.codigo.startsWith(t)); return { res: r.slice(0, max), total: r.length }; }
   const pal = t.split(/\s+/).filter(Boolean);
-  const r = lista.filter(x => pal.every(p => x.n.includes(p)));
-  const p0 = pal[0];
-  r.sort((a, b) => (b.n.startsWith(p0) - a.n.startsWith(p0)) || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0));
-  return { res: r.slice(0, max), total: r.length };
+  const ordenar = (r, p0) => r.sort((a, b) => (b.n.startsWith(p0) - a.n.startsWith(p0)) || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0));
+  let r = lista.filter(x => pal.every(p => x.n.includes(p)));
+  if (r.length) return { res: ordenar(r, pal[0]).slice(0, max), total: r.length };
+
+  // Plan B: cada palabra con sus variantes más parecidas; las que no existen se omiten
+  const voc = _vocabulario(lista), grupos = [], corregidas = [], omitidas = [];
+  for (const p of pal) {
+    if (lista.some(x => x.n.includes(p))) { grupos.push({ p, vars: [p] }); continue; }
+    const tope = p.length >= 7 ? 2 : p.length >= 4 ? 1 : 0;
+    let mejor = tope + 1, vars = [];
+    if (tope) for (const w of voc) {
+      const d = _distancia(p, w, tope);
+      if (d < mejor) { mejor = d; vars = [w]; } else if (d === mejor && d <= tope) vars.push(w);
+    }
+    if (vars.length) { grupos.push({ p, vars: vars.slice(0, 15), corr: vars[0] }); }
+    else omitidas.push(p);
+  }
+  // si juntas no dan resultados, se van dejando de lado las palabras del final («liston de material» → «liston de»)
+  let usados = grupos.slice();
+  const filtrar = gs => lista.filter(x => gs.every(g => g.vars.some(v => x.n.includes(v))));
+  r = usados.length ? filtrar(usados) : [];
+  while (!r.length && usados.length > 1) { omitidas.push(usados.pop().p); r = filtrar(usados); }
+  if (!r.length) return { res: [], total: 0 };
+  usados.filter(g => g.corr).forEach(g => corregidas.push(`«${g.p}» → «${g.corr}»`));
+  const nota = [corregidas.length && `Corregido: ${corregidas.join(', ')}`, omitidas.length && `Sin resultados con «${omitidas.join('», «')}»: no se tomó en cuenta`].filter(Boolean).join('. ');
+  return { res: ordenar(r, usados[0].vars[0]).slice(0, max), total: r.length, nota };
 }

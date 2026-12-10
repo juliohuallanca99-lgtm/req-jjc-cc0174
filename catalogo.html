@@ -111,11 +111,11 @@ async function buscar() {
   const q = $('q').value.trim(), cat = $('fCat').value, tipo = $('fTipo').value;
   if (catLista && !tipo && q.replace(/[*%\s]/g, '').length >= 2) {      // búsqueda instantánea en el equipo
     const base = cat ? catLista.filter(x => x.codigo.startsWith(cat)) : catLista;
-    const { res, total } = buscarEnCatalogo(base, q, 100);
+    const { res, total, nota } = buscarEnCatalogo(base, q, 100);
     if (!total) { catVacio(); }
     else {
     const palabras = /^\d+$/.test(q) ? [] : normTxt(q).replace(/[*%]/g, ' ').split(/\s+/).filter(Boolean);
-    $('contador').textContent = total ? `${num(total)} código${total === 1 ? '' : 's'}${total > 100 ? ' · mostrando los primeros 100, escribe más para afinar' : ''}` : '';
+    $('contador').textContent = (total ? `${num(total)} código${total === 1 ? '' : 's'}${total > 100 ? ' · mostrando los primeros 100, escribe más para afinar' : ''}` : '') + (nota ? ' · ' + nota : '');
     $('cuerpo').innerHTML = res.map(r => `<tr>
       <td class="cod">${resaltar(r.codigo, /^\d+$/.test(q) ? [q] : [])}<button class="copiar" data-c="${escapar(r.codigo)}" title="Copiar código">Copiar</button><br><span class="cat">${escapar(catNombre(r.codigo[0]))}</span></td>
       <td>${resaltar(r.descripcion, palabras)}</td><td>${escapar(r.unidad)}</td><td class="col-tipo"></td><td class="col-grupo"></td></tr>`).join('')

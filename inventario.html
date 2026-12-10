@@ -100,9 +100,12 @@
 .cats button.activo small{color:#dbe5ff}
 .cat{display:inline-block;margin-top:2px;font:600 10.5px 'Barlow',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#2f5bd0}
 .checks{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:4px}
-.checks label{display:flex;align-items:center;gap:8px;font-size:14.5px;cursor:pointer;font-weight:400;margin:0}
+.checks label{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:14.5px;cursor:pointer;font-weight:400;margin:0}
 .checks input{width:17px;height:17px;accent-color:var(--azul)}
 .checks small{color:var(--gris2)}
+.checks small.ya{color:var(--ambar);font-weight:600}
+.abiertos{background:#fff4e5;border:1px solid #f3c98b;border-left:4px solid var(--ambar);border-radius:10px;padding:10px 12px;font-size:13.5px;margin-bottom:12px;line-height:1.45}
+.abiertos.lleno{background:#fdeeec;border-color:#efb7b0;border-left-color:var(--rojo)}
 .modal .campo{margin-bottom:12px}
 .solo-lectura{background:#fdf3dd;border:1px solid #f0d9a4;border-left:4px solid var(--ambar);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:14px}
 </style>
@@ -121,7 +124,7 @@
   <!-- ═════ Lista ═════ -->
   <section id="vLista" hidden>
     <div class="barra-sup">
-      <div><h2>Inventarios</h2><p class="sub" style="margin:0">Cada inventario congela la cantidad del sistema de un almacén de obra; el equipo cuenta en físico a la vez.</p></div>
+      <div><h2>Inventarios</h2><p class="sub" style="margin:0">Cada inventario congela la cantidad del sistema de un almacén de obra; el equipo cuenta en físico a la vez. Puedes tener hasta 3 abiertos por almacén para contar en distintos puntos.</p></div>
       <div class="acciones">
         <a class="boton claro" href="/stock" style="text-decoration:none">📦 Stock</a>
         <button class="boton" id="btnNuevo" hidden>＋ Nuevo inventario</button>
@@ -139,6 +142,7 @@
       </div>
       <div class="acciones">
         <span class="en-vivo" id="enVivo">Conectando…</span>
+        <a class="boton claro" id="btnMapa" href="/mapa" style="text-decoration:none">🗺️ Mapa</a>
         <button class="boton claro" id="btnExportar">⬇️ Excel</button>
         <button class="boton peligro" id="btnEliminar" hidden>Eliminar</button>
         <button class="boton" id="btnCerrar" hidden>Cerrar inventario</button>
@@ -184,6 +188,7 @@
     <h3>Nuevo inventario</h3>
     <div class="campo"><label for="nAlm">Almacén de obra</label><select id="nAlm" required></select></div>
     <div class="campo"><label for="nNombre">Nombre</label><input id="nNombre" required maxlength="120"></div>
+    <div class="abiertos" id="nAbiertos" hidden></div>
     <div class="campo"><label>¿Qué vas a inventariar?</label>
       <div class="checks" id="nCats"><small>Elige primero el almacén.</small></div></div>
     <p class="sub" style="margin:0">Se toma la cantidad actual del sistema de cada línea con stock de ese almacén. Si después cargas SAP, este inventario no cambia.</p>
@@ -254,6 +259,7 @@ $('btnNuevo').addEventListener('click', () => {
   $('nNombre').value = `Inventario ${f.toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}`;
   $('nFallo').textContent = '';
   $('nCats').innerHTML = '<small>Elige primero el almacén.</small>';
+  $('nAbiertos').hidden = true; $('nCrear').disabled = false;
   $('veloNuevo').classList.add('abierto');
 });
 $('nAlm').addEventListener('change', async () => {
@@ -268,8 +274,20 @@ $('nAlm').addEventListener('change', async () => {
     if (data.length < 1000) break;
   }
   const ds = Object.keys(cuenta).sort((a, b) => ORDEN_CAT(a) - ORDEN_CAT(b));
-  $('nCats').innerHTML = ds.length ? ds.map(d => `<label><input type="checkbox" value="${d}" checked> ${escapar(catNombre(d))} <small>${d}xxxxxxx · ${num(cuenta[d], 0)}</small></label>`).join('')
-    : '<small>Este almacén no tiene stock.</small>';
+  // inventarios ya abiertos en este almacén (máximo 3 a la vez)
+  const { data: ab } = await sb.from('inventarios').select('id,nombre,categorias').eq('almacen_obra_id', id).eq('estado', 'abierto');
+  const abiertos = ab || [], MAX = 3;
+  const usada = d => abiertos.filter(i => !i.categorias || i.categorias.includes(d));
+  $('nAbiertos').hidden = !abiertos.length;
+  $('nAbiertos').className = 'abiertos' + (abiertos.length >= MAX ? ' lleno' : '');
+  $('nAbiertos').innerHTML = abiertos.length >= MAX
+    ? `<b>Este almacén ya tiene ${MAX} inventarios abiertos</b>, el máximo. Cierra uno para abrir otro:<br>${abiertos.map(i => `• ${escapar(i.nombre)}`).join('<br>')}`
+    : `<b>Abiertos en este almacén: ${abiertos.length} de ${MAX}.</b> Para no contar dos veces lo mismo, divide por categoría:<br>${abiertos.map(i => `• ${escapar(i.nombre)} — ${i.categorias ? i.categorias.map(catNombre).join(', ') : 'todas las categorías'}`).join('<br>')}`;
+  $('nCrear').disabled = abiertos.length >= MAX;
+  $('nCats').innerHTML = ds.length ? ds.map(d => {
+    const u = usada(d);
+    return `<label><input type="checkbox" value="${d}" ${u.length ? '' : 'checked'}> ${escapar(catNombre(d))} <small>${d}xxxxxxx · ${num(cuenta[d], 0)}</small>${u.length ? `<small class="ya">ya se cuenta en «${escapar(u[0].nombre)}»</small>` : ''}</label>`;
+  }).join('') : '<small>Este almacén no tiene stock.</small>';
 });
 $('formNuevo').addEventListener('submit', async e => {
   e.preventDefault();
@@ -333,6 +351,7 @@ function abierto() { return inv && inv.estado === 'abierto'; }
 function puedeContar() { return contador && abierto(); }
 
 function pintarCabecera() {
+  $('btnMapa').href = '/mapa?inv=' + inv.id;
   $('dNombre').textContent = inv.nombre + (inv.categorias?.length ? ' · ' + inv.categorias.map(catNombre).join(', ') : '');
   $('dSub').textContent = `${nombreAlm(inv.almacen_obra_id)} · abierto ${fechaHora(inv.creado_en)} por ${inv.creado_nombre || '—'}` +
     (inv.cerrado_en ? ` · cerrado ${fechaHora(inv.cerrado_en)} por ${inv.cerrado_nombre || '—'}` : '') +

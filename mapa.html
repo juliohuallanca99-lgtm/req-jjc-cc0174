@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa del almacén · JJC</title>
+<link rel="icon" href="/img/logo-jjc.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/estilo.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script src="/comun.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<style>
+.contenido{max-width:1400px}
+[hidden]{display:none !important}
+:root{--c-pend:#cfd6df;--c-parcial:#f2b632;--c-ok:#1a9a5a;--c-falta:#d93a2b;--c-sobra:#2f6fd6;--c-stock:#2f75b5}
+.barra{display:grid;grid-template-columns:minmax(180px,240px) minmax(200px,300px) 1fr;gap:10px;margin-bottom:10px;align-items:end}
+.barra .campo select,.barra .campo input{padding:9px 11px}
+.escena{display:grid;grid-template-columns:1fr 380px;gap:14px;align-items:start}
+.lienzo-caja{position:relative;background:linear-gradient(180deg,#eef2f7,#dfe5ec);border:1px solid var(--linea);border-radius:14px;overflow:hidden;height:min(68vh,640px);touch-action:none}
+#lienzo3d{position:absolute;inset:0}
+.etq3d{font:700 12px 'Barlow Condensed','Barlow',sans-serif;letter-spacing:.06em;color:#0d2a55;background:rgba(255,255,255,.86);padding:2px 7px;border-radius:5px;white-space:nowrap;pointer-events:none;border:1px solid #c9d3df}
+.etq3d.zona{font-size:13px;background:#001f62;color:#fff;border-color:#001f62}
+.etq3d.anaq{font-size:13px;padding:1px 7px;cursor:pointer;pointer-events:auto}
+.etq3d.area{background:#5b4a32;border-color:#5b4a32;cursor:pointer;pointer-events:auto}
+.etq3d.area.sel{background:#f0b400;border-color:#c99400;color:#111}
+.etq3d.anaq.sel{background:#f0b400;border-color:#c99400;color:#111}
+.ayuda3d{position:absolute;left:10px;bottom:10px;font-size:12px;color:var(--gris);background:rgba(255,255,255,.85);padding:4px 8px;border-radius:6px}
+.vistas{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.vistas button{border:1px solid #b9c6d4;background:#fff;border-radius:8px;padding:5px 10px;font:600 13px 'Barlow',sans-serif;color:var(--azul);cursor:pointer}
+.leyenda{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--gris);margin:8px 2px 0}
+.leyenda i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.panel{background:#fff;border:1px solid var(--linea);border-radius:14px;padding:14px;max-height:min(68vh,640px);overflow:auto}
+.panel h3{margin:0 0 4px;font:600 19px 'Barlow',sans-serif;color:var(--azul)}
+.panel .sub2{display:block;font-size:12.5px;color:var(--gris2)}
+.prog{height:8px;background:#e6ebf2;border-radius:99px;overflow:hidden;margin:8px 0 4px}
+.prog i{display:block;height:100%;background:var(--verde)}
+.mat{border-top:1px solid #eef1f5;padding:8px 0;font-size:13.5px;display:grid;grid-template-columns:1fr auto;gap:2px 10px}
+.mat b{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--azul)}
+.mat .f{font-size:11.5px;color:var(--gris2)}
+.mat .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mat .d{font-weight:700}
+.mat .d.mas{color:var(--c-sobra)}.mat .d.menos{color:var(--c-falta)}.mat .d.cero{color:var(--c-ok)}
+.mat.hl{background:#fff8d6}
+/* frente del anaquel (vista plana) */
+.frente{margin-top:16px;background:#fff;border:1px solid var(--linea);border-radius:14px;padding:14px}
+.frente h3{margin:0 0 10px;font:600 18px 'Barlow',sans-serif;color:var(--azul)}
+.chips-anaq{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chips-anaq button{border:1px solid #b9c6d4;background:#fff;border-radius:8px;padding:6px 12px;font:700 14px 'Barlow',sans-serif;color:var(--azul);cursor:pointer;min-width:44px}
+.chips-anaq button small{display:block;font:500 10.5px 'Barlow',sans-serif;color:var(--gris2)}
+.chips-anaq button.activo{background:var(--azul);color:#fff;border-color:var(--azul)}
+.chips-anaq button.activo small{color:#c9d6f2}
+.grilla{display:grid;gap:5px;overflow-x:auto}
+.grilla .niv{font:700 12px 'Barlow Condensed',sans-serif;color:var(--gris2);display:grid;place-items:center;letter-spacing:.06em}
+.celda{border:1.5px solid #c3ccd7;border-radius:8px;min-height:62px;padding:6px 7px;cursor:pointer;background:#fff;text-align:left;font:inherit;display:flex;flex-direction:column;gap:2px;transition:transform .12s}
+.celda:hover{transform:translateY(-1px);border-color:#2f5bd0}
+.celda b{font:700 13px ui-monospace,Menlo,monospace}
+.celda span{font-size:11.5px;color:inherit;opacity:.9}
+.celda.vacia{background:#f6f8fa;border-style:dashed;color:#9aa6b2;cursor:default}
+.celda.sel{outline:3px solid #f0b400;outline-offset:1px}
+.celda.hl{box-shadow:0 0 0 3px #f0b400 inset}
+.fuera{margin-top:16px}
+.fuera .lst{display:flex;flex-wrap:wrap;gap:8px}
+.fuera button{border:1px solid var(--linea);background:#fff;border-radius:10px;padding:8px 12px;font:600 13.5px 'Barlow',sans-serif;cursor:pointer;color:var(--tinta)}
+.fuera button small{color:var(--gris2);font-weight:500;margin-left:4px}
+.en-vivo{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--verde);font-weight:600}
+.en-vivo::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--verde)}
+@media(max-width:640px){ .ayuda3d{font-size:11px;right:10px} .etq3d{font-size:11px;padding:1px 5px} .etq3d.zona{font-size:11px} }
+@media(max-width:980px){
+  .escena{grid-template-columns:1fr}
+  .panel{max-height:none}
+  .lienzo-caja{height:52vh}
+  .barra{grid-template-columns:1fr 1fr}
+  .barra .campo:last-child{grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<header class="cabecera">
+  <img src="/img/marca-blanca.png" alt="JJC">
+  <div class="titulo"><small>ALMACÉN DE OBRA</small><b>Mapa del almacén</b></div>
+  <div class="quien"><b id="quienNombre"></b><span id="quienRol"></span></div>
+  <a class="boton-cab" href="/">← Inicio</a>
+</header>
+
+<main class="contenido">
+  <div class="barra">
+    <div class="campo"><label for="selAlm">Almacén de obra</label><select id="selAlm"></select></div>
+    <div class="campo"><label for="selInv">Ver</label><select id="selInv"><option value="">Stock actual (sin inventario)</option></select></div>
+    <div class="campo"><label for="buscar">Buscar material</label><input id="buscar" type="search" placeholder="Código o descripción: ej. disco de corte" autocomplete="off"></div>
+  </div>
+
+  <div class="escena">
+    <div>
+      <div class="lienzo-caja" id="caja3d">
+        <div id="lienzo3d"></div>
+        <div class="vistas">
+          <button type="button" id="vGeneral">Vista general</button>
+          <button type="button" id="vArriba">Desde arriba</button>
+        </div>
+        <div class="ayuda3d">Arrastra para girar · rueda o dos dedos para acercar · toca un casillero para ver sus materiales</div>
+      </div>
+      <div class="leyenda" id="leyenda"></div>
+    </div>
+    <aside class="panel" id="panel">
+      <h3>Elige un casillero</h3>
+      <p class="sub2">Toca un casillero en el 3D o en el frente del anaquel para ver sus materiales.</p>
+    </aside>
+  </div>
+
+  <section class="frente">
+    <h3 id="frenteTit">Frente del anaquel</h3>
+    <div class="chips-anaq" id="chipsAnaq"></div>
+    <div class="grilla" id="grilla"></div>
+  </section>
+
+  <section class="frente fuera">
+    <h3>Fuera de anaquel</h3>
+    <p class="sub2" style="margin:-4px 0 10px">Materiales con ubicación en galpón, patio, vale u otra que no es un casillero. Los que tienen lugar en el mapa (galpón, Marcobre, químicos, patio A–D) se pintan también en el 3D.</p>
+    <div class="lst" id="fuera"></div>
+  </section>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+/* ═════ Distribución física (según el plano aéreo de Julio) ═════
+   Plano: x = este, z = sur (norte hacia arriba en la vista "Desde arriba"), en metros.
+   Las posiciones salen del plano ALMACEN_PRINCIPAL.pdf alineado con la foto del dron (contenedores de 40 pies = 12.19 m).
+   Código de ubicación: ANAQUEL + NIVEL + POSICIÓN  →  E2A = anaquel E, nivel 2, posición A.
+   Nivel 1 = abajo; posiciones de izquierda a derecha mirando el anaquel. */
+const FOTO_AEREA = '/mapa-aereo.jpg';   // foto del dron, alineada con el plano (subir junto a mapa.html)
+const PX = (x, y) => [x / 12.1, y / 13.04];
+const ZONAS = [
+  { id: 'AB', nombre: 'Contenedor A-B', letreros: ['ALMACÉN DE EPP'],  etq: 'CONT. A-B', corto: 'A-B', tipo: 'cont', c: PX(177, 540), ancho: 2.44, largo: 12.19, puerta: 'este',
+    anaqueles: [{ id: 'A', lado: 'izq' }, { id: 'B', lado: 'der' }] },
+  { id: 'OF', nombre: 'Oficina C-D-E', oficina: true,  etq: 'OFICINA C-D-E', corto: 'C-D-E', tipo: 'cont', c: PX(196, 616), ancho: 7.2, largo: 10.5, alto: 2.8, puerta: 'este',
+    anaqueles: [{ id: 'C', lado: 'izq' }, { id: 'D', lado: 'fondo' }, { id: 'E', lado: 'der' }] },
+  { id: 'FG', nombre: 'Contenedor F-G', letreros: ['ALMACÉN DE MATERIALES Y', 'HERRAMIENTAS N°1'],  etq: 'CONT. F-G', corto: 'F-G', tipo: 'cont', c: PX(196, 694), ancho: 2.44, largo: 12.19, puerta: 'este',
+    anaqueles: [{ id: 'F', lado: 'izq' }, { id: 'G', lado: 'der' }] },
+  { id: 'MB', nombre: 'Marcobre', etq: 'MARCOBRE', corto: 'MB', tipo: 'area', forma: 'caja', c: PX(199, 734), w: 12.19, d: 2.44, alto: 2.59, clave: /MARCOBRE/ },
+  { id: 'GA', nombre: 'Galpón', etq: 'GALPÓN', corto: 'Galpón', tipo: 'area', forma: 'techo', c: PX(199, 827), w: 12.8, d: 9.6, alto: 4.2, clave: /^GALPON/ },
+  { id: 'JK', nombre: 'Contenedor J-K', etq: 'CONT. J-K', corto: 'J-K', tipo: 'cont', c: PX(86, 850), ancho: 2.44, largo: 12.19, puerta: 'sur',
+    anaqueles: [{ id: 'J', lado: 'izq' }, { id: 'K', lado: 'der' }] },
+  { id: 'HI', nombre: 'Contenedor H-I', etq: 'CONT. H-I', corto: 'H-I', tipo: 'cont', c: PX(196, 914), ancho: 2.44, largo: 12.19, puerta: 'este',
+    anaqueles: [{ id: 'H', lado: 'izq' }, { id: 'I', lado: 'der' }] },
+  { id: 'PQ', nombre: 'Productos químicos', etq: 'QUÍMICOS', corto: 'Químicos', tipo: 'area', forma: 'caja', c: PX(442, 472), w: 11, d: 6, alto: 3, clave: /QUIMIC/ },
+  { id: 'PA', nombre: 'Patio A', etq: 'PATIO A', corto: 'Patio A', tipo: 'area', forma: 'piso', c: PX(376, 648), w: 7.2, d: 6.1, clave: /^PATIO A$/ },
+  { id: 'PB', nombre: 'Patio B', etq: 'PATIO B', corto: 'Patio B', tipo: 'area', forma: 'piso', c: PX(379, 745), w: 7.2, d: 6.1, clave: /^PATIO B$/ },
+  { id: 'PC', nombre: 'Patio C', etq: 'PATIO C', corto: 'Patio C', tipo: 'area', forma: 'piso', c: PX(375, 887), w: 7.4, d: 11.9, clave: /^PATIO C$/ },
+  { id: 'PD', nombre: 'Patio D', etq: 'PATIO D', corto: 'Patio D', tipo: 'area', forma: 'piso', c: PX(485, 781), w: 7.4, d: 27.4, clave: /^PATIO D$/ }
+];
+// cerco del almacén (línea roja del plano)
+const CERCO = [[95, 512], [372, 507], [372, 428], [578, 428], [565, 1150], [25, 1133], [68, 743], [95, 740], [95, 512]].map(([x, y]) => PX(x, y));
+const MIN_NIV = 5, MIN_POS = 4;
+const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const COL = { pend: '#cfd6df', parcial: '#f2b632', ok: '#1a9a5a', falta: '#d93a2b', sobra: '#2f6fd6', stock: '#2f75b5', vacia: '#ffffff' };
+
+const leerUbic = u => {
+  const t = String(u || '').toUpperCase().replace(/[\s\-_.]/g, '');
+  const m = t.match(/^([A-K])(\d{1,2})([A-Z])$/);
+  return m ? { anaquel: m[1], nivel: Number(m[2]), pos: m[3], codigo: m[1] + Number(m[2]) + m[3] } : null;
+};
+const normFuera = u => String(u || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\bGLPON\b/, 'GALPON').replace(/\bFIL A\b/, 'FILA A').replace(/[\s\-]+/g, ' ').trim();
+const num = n => n == null || n === '' ? '' : Number(n).toLocaleString('es-PE', { maximumFractionDigits: 3 });
+
+let yo, almacenes = [], lineas = [], modoInv = null, canal = null;
+let celdas = new Map();          // 'E2A' → { mesh, anaquel, nivel, pos }
+let anaqueles = new Map();       // 'E' → { niveles, posiciones, zona, etiqueta }
+let areas = new Map();           // 'GA' → { mesh, zona }
+let celdaSel = null, anaqSel = 'C', resaltadas = new Set();
+const zonaDeFuera = k => ZONAS.find(z => z.tipo === 'area' && z.clave.test(k));
+
+/* ═════ Datos ═════ */
+async function traerTodo(q) {
+  const r = [];
+  for (let d = 0; ; d += 1000) { const { data, error } = await q().range(d, d + 999); if (error) throw error; r.push(...data); if (data.length < 1000) return r; }
+}
+async function cargar() {
+  const alm = Number($('selAlm').value), inv = Number($('selInv').value) || null;
+  modoInv = inv;
+  if (inv) {
+    const ls = await traerTodo(() => sb.from('inventario_lineas')
+      .select('id,cantidad_sistema,cantidad_fisica,diferencia,ubicacion,contado_nombre,stock(material,descripcion,unidad,fase)').eq('inventario_id', inv).order('id'));
+    lineas = ls.map(l => ({ id: l.id, material: l.stock.material, descripcion: l.stock.descripcion, unidad: l.stock.unidad, fase: l.stock.fase,
+      sistema: Number(l.cantidad_sistema), fisico: l.cantidad_fisica == null ? null : Number(l.cantidad_fisica),
+      dif: l.diferencia == null ? null : Number(l.diferencia), ubicacion: l.ubicacion, quien: l.contado_nombre }));
+  } else {
+    const ls = await traerTodo(() => sb.from('stock').select('id,material,descripcion,unidad,fase,cantidad,ubicacion')
+      .eq('almacen_obra_id', alm).eq('en_sap', true).gt('cantidad', 0).order('material'));
+    lineas = ls.map(l => ({ id: l.id, material: l.material, descripcion: l.descripcion, unidad: l.unidad, fase: l.fase, sistema: Number(l.cantidad), fisico: null, dif: null, ubicacion: l.ubicacion }));
+  }
+  conectar();
+  construir();
+}
+
+/* estado de un grupo de líneas */
+function estado(ls) {
+  if (!ls.length) return 'vacia';
+  if (!modoInv) return 'stock';
+  const cont = ls.filter(l => l.fisico != null);
+  if (!cont.length) return 'pend';
+  if (cont.some(l => l.dif < 0)) return 'falta';
+  if (cont.some(l => l.dif > 0)) return 'sobra';
+  return cont.length === ls.length ? 'ok' : 'parcial';
+}
+const porUbic = () => {
+  const m = new Map(), fuera = new Map();
+  for (const l of lineas) {
+    const u = leerUbic(l.ubicacion);
+    if (u) { if (!m.has(u.codigo)) m.set(u.codigo, []); m.get(u.codigo).push(l); }
+    else { const k = l.ubicacion ? normFuera(l.ubicacion) : 'SIN UBICACIÓN'; if (!fuera.has(k)) fuera.set(k, []); fuera.get(k).push(l); }
+  }
+  const enArea = new Map();
+  fuera.forEach((ls, k) => { const z = zonaDeFuera(k); if (z) { if (!enArea.has(z.id)) enArea.set(z.id, []); enArea.get(z.id).push(...ls); } });
+  return { m, fuera, enArea };
+};
+
+/* ═════ Escena 3D ═════ */
+const caja = $('caja3d'), cont = $('lienzo3d');
+const escena = new THREE.Scene();
+const camara = new THREE.PerspectiveCamera(42, 1, 0.1, 600);
+const render = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+render.setPixelRatio(Math.min(devicePixelRatio, 2));
+cont.appendChild(render.domElement);
+const etiquetas = new CSS2DRenderer();
+etiquetas.domElement.style.position = 'absolute'; etiquetas.domElement.style.inset = '0'; etiquetas.domElement.style.pointerEvents = 'none';
+cont.appendChild(etiquetas.domElement);
+const controles = new OrbitControls(camara, render.domElement);
+controles.enableDamping = true; controles.maxPolarAngle = Math.PI * 0.49; controles.minDistance = .6; controles.maxDistance = 160;
+escena.add(new THREE.HemisphereLight(0xf4f1ea, 0x8a8174, 1.7));
+escena.background = new THREE.Color(0xd6dde4); escena.fog = new THREE.Fog(0xd6dde4, 140, 320);
+const sol = new THREE.DirectionalLight(0xffffff, 1.1); sol.position.set(10, 18, 8); escena.add(sol);
+const suelo = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: 0xa3968a, roughness: 1 }));
+suelo.rotation.x = -Math.PI / 2; suelo.position.y = -0.03; escena.add(suelo);
+// foto del dron: cubre x −50…118 m, z −26…100 m (ver alineación en el plano)
+const AEREO = { x0: -50, x1: 118, z0: -26, z1: 100 };
+const fotoPiso = new THREE.Mesh(new THREE.PlaneGeometry(AEREO.x1 - AEREO.x0, AEREO.z1 - AEREO.z0), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+fotoPiso.rotation.x = -Math.PI / 2; fotoPiso.position.set((AEREO.x0 + AEREO.x1) / 2, -0.015, (AEREO.z0 + AEREO.z1) / 2); escena.add(fotoPiso);
+new THREE.TextureLoader().load(FOTO_AEREA, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; fotoPiso.material.map = t; fotoPiso.material.needsUpdate = true; });
+
+/* texturas dibujadas: plancha ondulada, puertas y letreros */
+function lienzo(w, h, dibujar) { const c = document.createElement('canvas'); c.width = w; c.height = h; dibujar(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
+const ondulada = (base) => lienzo(128, 64, (x, w, h) => {
+  const g = x.createLinearGradient(0, 0, w, 0);
+  for (let i = 0; i <= 8; i++) { const f = i / 8; g.addColorStop(f, i % 2 ? base[1] : base[0]); }
+  x.fillStyle = g; x.fillRect(0, 0, w, h);
+  x.fillStyle = 'rgba(70,55,40,.10)'; for (let i = 0; i < 25; i++) x.fillRect(Math.random() * w, Math.random() * h, 2 + Math.random() * 10, 1 + Math.random() * 3);
+});
+const TX = { cont: ondulada(['#7f878e', '#a3aab0']), techo: ondulada(['#8d8173', '#ab9f90']), ofic: ondulada(['#98a5b2', '#b8c3ce']) };
+function matOnd(tipo, rx, ry) { const t = TX[tipo].clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.needsUpdate = true; return new THREE.MeshStandardMaterial({ map: t, roughness: .75, metalness: .25, side: THREE.DoubleSide }); }
+const texLetrero = (lineas) => lienzo(512, 160, (x, w, h) => {
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h); x.fillStyle = '#16804a'; x.fillRect(6, 6, w - 12, h - 12);
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const fs = lineas.length > 1 ? 46 : 58; x.font = `800 ${fs}px Arial, sans-serif`;
+  lineas.forEach((l, i) => x.fillText(l, w / 2, h / 2 + (i - (lineas.length - 1) / 2) * fs * 1.1, w - 30));
+});
+const texPuertaCont = lienzo(128, 256, (x, w, h) => {
+  x.fillStyle = '#8b939a'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 6; i++) { x.fillStyle = i % 2 ? '#7a8289' : '#98a0a6'; x.fillRect(8, 14 + i * 38, w - 16, 30); }
+  x.strokeStyle = '#4c545b'; x.lineWidth = 5; [w * .3, w * .7].forEach(px => { x.beginPath(); x.moveTo(px, 4); x.lineTo(px, h - 4); x.stroke(); });
+  x.strokeStyle = '#5b636a'; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6);
+});
+const texFachada = lienzo(512, 256, (x, w, h) => {      // frente de la oficina: ventana de despacho y puerta
+  x.fillStyle = '#a9b5c1'; x.fillRect(0, 0, w, h);
+  x.fillStyle = 'rgba(90,100,110,.18)'; for (let i = 0; i < w; i += 64) x.fillRect(i, 0, 2, h);
+  x.fillStyle = '#e8dcc0'; x.fillRect(70, 70, 150, 110); x.fillStyle = '#2b3640'; x.fillRect(84, 82, 122, 86);     // ventana despacho
+  x.fillStyle = '#9aa0a6'; x.fillRect(62, 180, 166, 10);                                                             // repisa
+  x.fillStyle = '#d9d9d2'; x.fillRect(300, 70, 76, 186); x.fillStyle = '#28323b'; x.fillRect(308, 78, 60, 178);      // puerta abierta
+  x.fillStyle = '#1e7a44'; x.fillRect(300, 78, 60, 178);
+});
+const matPuerta2 = new THREE.MeshStandardMaterial({ map: texPuertaCont, roughness: .7, metalness: .3, side: THREE.DoubleSide });
+const techos = [];
+let grupo = new THREE.Group(); escena.add(grupo);
+const materiales = {};
+const matDe = e => materiales[e] ||= new THREE.MeshStandardMaterial({ color: COL[e], roughness: .6, transparent: e === 'vacia', opacity: e === 'vacia' ? .18 : 1 });
+const matMarco = new THREE.MeshStandardMaterial({ color: 0x7d8894, metalness: .4, roughness: .5 });
+const matPared = new THREE.MeshStandardMaterial({ color: 0x2f75b5, transparent: true, opacity: .08, side: THREE.DoubleSide, depthWrite: false });
+const matHalo = {};
+const matBorde = new THREE.LineBasicMaterial({ color: 0x1f4e8c });
+const matResalte = new THREE.MeshBasicMaterial({ color: 0xf0b400, wireframe: true });
+let centroEscena = new THREE.Vector3(), tamEscena = new THREE.Vector3(), centroEdif = new THREE.Vector3(), tamEdif = new THREE.Vector3();
+const matPuerta = new THREE.MeshStandardMaterial({ color: 0x1f4e8c, transparent: true, opacity: .55 });
+const matTecho = new THREE.MeshStandardMaterial({ color: 0x8a5a3c, transparent: true, opacity: .35, depthWrite: false });
+
+function etiqueta(texto, clase, pos, alClic) {
+  const d = document.createElement('div'); d.className = 'etq3d ' + clase; d.textContent = texto;
+  if (alClic) d.addEventListener('click', alClic);
+  const o = new CSS2DObject(d); o.position.copy(pos); return o;
+}
+
+function construir() {
+  // las etiquetas HTML no se borran solas al quitar la escena anterior
+  grupo.traverse(o => { o.geometry?.dispose(); if (o.isCSS2DObject) o.element.remove(); });
+  marcoSel.removeFromParent(); escena.remove(grupo);
+  grupo = new THREE.Group(); escena.add(grupo);
+  celdas.clear(); anaqueles.clear(); areas.clear(); techos.length = 0;
+  // tamaño de cada anaquel: mínimo + lo que exista en las ubicaciones
+  const tam = {};
+  ZONAS.forEach(z => (z.anaqueles || []).forEach(a => tam[a.id] = { niv: MIN_NIV, pos: MIN_POS }));
+  for (const l of lineas) { const u = leerUbic(l.ubicacion); if (u && tam[u.anaquel]) { tam[u.anaquel].niv = Math.max(tam[u.anaquel].niv, u.nivel); tam[u.anaquel].pos = Math.max(tam[u.anaquel].pos, LETRAS.indexOf(u.pos) + 1); } }
+  const { m, enArea } = porUbic();
+  const movil = caja.clientWidth < 640;
+  // cerco rojo
+  const cerco = new THREE.Line(new THREE.BufferGeometry().setFromPoints(CERCO.map(([x, z]) => new THREE.Vector3(x, .03, z))), new THREE.LineBasicMaterial({ color: 0xd93a2b }));
+  grupo.add(cerco);
+  for (const z of ZONAS) {
+    const g = new THREE.Group(); g.position.set(z.c[0], 0, z.c[1]); g.userData.zona = z.id; grupo.add(g);
+    if (z.tipo === 'area') { construirArea(z, g, enArea.get(z.id) || [], movil); continue; }
+    // contenedor u oficina: el eje largo va hacia la puerta (+z local); la puerta mira al patio
+    g.rotation.y = z.puerta === 'este' ? Math.PI / 2 : 0; g.userData.ancho = z.ancho;
+    const alto = z.alto || 2.59;
+    construirCasco(z, g, alto);
+    g.add(etiqueta(movil ? z.corto : z.etq, 'zona', new THREE.Vector3(0, alto + .9, 0)));
+    for (const a of z.anaqueles) {
+      const { niv, pos } = tam[a.id];
+      const prof = .5, hAn = Math.min(2.25, alto - .3);
+      // el anaquel arranca desde el fondo y deja libre la zona de la puerta
+      const largoAn = a.lado === 'fondo' ? z.ancho - 1.3 : z.largo - 1.6;
+      const zc = a.lado === 'fondo' ? 0 : -.55;
+      const ga = new THREE.Group();
+      if (a.lado === 'izq') { ga.position.set(-z.ancho / 2 + prof / 2 + .05, 0, zc); ga.rotation.y = Math.PI / 2; }
+      else if (a.lado === 'der') { ga.position.set(z.ancho / 2 - prof / 2 - .05, 0, zc); ga.rotation.y = -Math.PI / 2; }
+      else { ga.position.set(0, 0, -z.largo / 2 + prof / 2 + .05); }
+      g.add(ga);
+      for (const px of [-largoAn / 2, largoAn / 2]) for (const pz of [-prof / 2, prof / 2]) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(.04, hAn, .04), matMarco); p.position.set(px, hAn / 2, pz); ga.add(p);
+      }
+      const hNiv = (hAn - .1) / niv, wPos = largoAn / pos;
+      for (let n = 0; n <= niv; n++) { const b = new THREE.Mesh(new THREE.BoxGeometry(largoAn, .025, prof), matMarco); b.position.set(0, .08 + n * hNiv, 0); ga.add(b); }
+      // casilleros (posición A a la izquierda mirando el anaquel de frente)
+      for (let n = 1; n <= niv; n++) for (let p = 0; p < pos; p++) {
+        const codigo = a.id + n + LETRAS[p];
+        const ls = m.get(codigo) || [];
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(wPos * .86, hNiv * .62, prof * .78), matDe(estado(ls)));
+        mesh.position.set(-largoAn / 2 + wPos * (p + .5), .08 + (n - 1) * hNiv + hNiv * .36, 0);
+        mesh.userData = { codigo };
+        ga.add(mesh);
+        celdas.set(codigo, { mesh, anaquel: a.id, nivel: n, pos: LETRAS[p] });
+      }
+      const et = etiqueta(a.id, 'anaq', new THREE.Vector3(0, hAn + .22, 0), () => elegirAnaquel(a.id, true));
+      ga.add(et);
+      anaqueles.set(a.id, { niv, pos, zona: z.nombre, grupo: ga, etiqueta: et });
+    }
+  }
+  const bb = new THREE.Box3().setFromObject(grupo); bb.getCenter(centroEscena); bb.getSize(tamEscena); centroEscena.y = 0;
+  // la vista general apunta a los edificios (sin el cerco ni el patio largo)
+  const bE = new THREE.Box3(); grupo.children.forEach(o => { if (o.userData.zona && o.userData.zona !== 'PD') bE.expandByObject(o); });
+  bE.getCenter(centroEdif); bE.getSize(tamEdif); centroEdif.y = 0;
+  if (!camara.userData.ubicada) { vista('general'); camara.userData.ubicada = true; }
+  pintarLeyenda(); pintarFuera(); elegirAnaquel(anaqSel, false); aplicarBusqueda();
+  if (celdaSel) mostrarCelda(celdaSel);
+}
+
+// casco de un contenedor de 40' (o la oficina): paredes onduladas, techo que se oculta al acercarse,
+// puertas abiertas hacia el patio y letreros verdes como en la foto del frente
+function construirCasco(z, g, alto) {
+  const W = z.ancho, L = z.largo, tipo = z.oficina ? 'ofic' : 'cont';
+  const piso = new THREE.Mesh(new THREE.BoxGeometry(W, .06, L), new THREE.MeshStandardMaterial({ color: 0x6f6a62, roughness: .9 })); piso.position.y = .03; g.add(piso);
+  const pared = (w, h, x, y, zz, ry, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, zz); m.rotation.y = ry; g.add(m); return m; };
+  pared(L, alto, -W / 2, alto / 2, 0, Math.PI / 2, matOnd(tipo, L * 2.2, 1));      // costados
+  pared(L, alto, W / 2, alto / 2, 0, -Math.PI / 2, matOnd(tipo, L * 2.2, 1));
+  pared(W, alto, 0, alto / 2, -L / 2, 0, matOnd(tipo, W * 2.2, 1));                 // fondo
+  const techo = new THREE.Mesh(new THREE.BoxGeometry(W + (z.oficina ? .8 : .1), .08, L + (z.oficina ? .8 : .1)), matOnd(z.oficina ? 'techo' : 'cont', 1, L * 1.6));
+  techo.position.y = alto + .04; g.add(techo); techos.push(techo);
+  // marco de esquinas
+  const ar = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, alto, L)), new THREE.LineBasicMaterial({ color: 0x4a525a })); ar.position.y = alto / 2; g.add(ar);
+  if (z.oficina) {
+    // fachada con ventana de despacho y puerta; letreros encima
+    const f = pared(W, alto, 0, alto / 2, L / 2, 0, new THREE.MeshStandardMaterial({ map: texFachada, roughness: .8, side: THREE.DoubleSide, transparent: true, opacity: .92 }));
+    f.userData.fachada = true;
+    const l1 = pared(1.9, .55, -W / 2 + 1.45, alto - .32, L / 2 + .03, 0, new THREE.MeshBasicMaterial({ map: texLetrero(['DESPACHO DE', 'MATERIALES']) }));
+    const l2 = pared(1.6, .55, -W / 2 + 3.6, alto - .32, L / 2 + .03, 0, new THREE.MeshBasicMaterial({ map: texLetrero(['OFICINA DE', 'ALMACÉN']) }));
+    techos.push(l1, l2); return;
+  }
+  // puertas de contenedor abiertas (hojas giradas hacia afuera)
+  for (const lado of [-1, 1]) {
+    const hoja = new THREE.Mesh(new THREE.PlaneGeometry(W / 2, alto - .1), matPuerta2);
+    const piv = new THREE.Group(); piv.position.set(lado * W / 2, 0, L / 2); piv.rotation.y = lado * -1.75; g.add(piv);
+    hoja.position.set(-lado * W / 4, (alto - .1) / 2, 0); piv.add(hoja);
+    if (z.letreros && lado === -1) { const t = new THREE.Mesh(new THREE.PlaneGeometry(1.0, .34), new THREE.MeshBasicMaterial({ map: texLetrero(z.letreros), side: THREE.DoubleSide })); t.position.set(-lado * W / 4, 1.75, .02); piv.add(t); }
+  }
+  const dintel = new THREE.Mesh(new THREE.BoxGeometry(W, .22, .12), new THREE.MeshStandardMaterial({ color: 0x6b737a })); dintel.position.set(0, alto - .11, L / 2); g.add(dintel);
+}
+
+// áreas sin casilleros (galpón, Marcobre, químicos, patios): se pintan con el estado de sus materiales
+function construirArea(z, g, ls, movil) {
+  const e = estado(ls);
+  const color = e === 'vacia' ? 0xe8e2d4 : COL[e];
+  const matA = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: e === 'vacia' ? .12 : .38, depthWrite: false });
+  const borde = new THREE.LineBasicMaterial({ color: e === 'vacia' ? 0xffffff : COL[e] });
+  const huella = (w, d) => {   // mancha de color + contorno sobre la foto
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, .06, d), matA); m.position.y = .04; g.add(m);
+    const b = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, .06, d)), borde); b.position.y = .04; g.add(b);
+    return m;
+  };
+  let mesh;
+  if (z.forma === 'piso') mesh = huella(z.w, z.d);
+  else if (z.forma === 'techo') {
+    mesh = huella(z.w, z.d);
+    const techo = new THREE.Mesh(new THREE.BoxGeometry(z.w + .8, .1, z.d + .8), matOnd('techo', z.w * 1.6, 1)); techo.position.y = z.alto; g.add(techo); techos.push(techo);
+    for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.14, z.alto, .14), matMarco); p.position.set(sx * z.w / 2, z.alto / 2, sz * z.d / 2); g.add(p); }
+  } else {
+    mesh = huella(z.w + 1, z.d + 1);
+    const caja3 = new THREE.Mesh(new THREE.BoxGeometry(z.w, z.alto, z.d), [matOnd('cont', z.d * 2.2, 1), matOnd('cont', z.d * 2.2, 1), matOnd('cont', 1, z.w * 1.6), matMarco, matOnd('cont', z.w * 2.2, 1), matOnd('cont', z.w * 2.2, 1)]);
+    caja3.position.y = z.alto / 2; caja3.userData = { area: z.id }; g.add(caja3);
+    const ar = new THREE.LineSegments(new THREE.EdgesGeometry(caja3.geometry), new THREE.LineBasicMaterial({ color: 0x4a525a })); ar.position.y = z.alto / 2; g.add(ar);
+  }
+  mesh.userData = { area: z.id };
+  const alto = z.forma === 'piso' ? .3 : z.alto + .6;
+  const et = etiqueta((movil ? z.corto : z.etq) + (ls.length ? ` · ${ls.length}` : ''), 'zona area', new THREE.Vector3(0, alto, 0), () => mostrarArea(z.id));
+  g.add(et);
+  areas.set(z.id, { mesh, zona: z, etiqueta: et });
+}
+
+function mostrarArea(id) {
+  const a = areas.get(id); if (!a) return;
+  celdaSel = null; marcoSel.removeFromParent();
+  document.querySelectorAll('.celda').forEach(b => b.classList.remove('sel'));
+  areas.forEach((x, k) => x.etiqueta.element.classList.toggle('sel', k === id));
+  const ls = porUbic().enArea.get(id) || [];
+  pintarPanel(a.zona.nombre, 'Área sin casilleros', ls);
+}
+
+function vista(tipo) {
+  const t = Math.tan(THREE.MathUtils.degToRad(camara.fov / 2)), asp = caja.clientWidth / caja.clientHeight;
+  if (tipo === 'arriba') {   // todo el cerco, con el norte hacia arriba como en el plano
+    const c = centroEscena, h = Math.max(tamEscena.z / 2 / t, tamEscena.x / 2 / (t * asp)) * 1.06;
+    camara.position.set(c.x, h, c.z + .01); controles.target.set(c.x, 0, c.z);
+  } else {                   // desde el patio, mirando al oeste, como la foto del frente
+    const c = centroEdif, d = Math.max(tamEdif.z / 2 / (t * asp), tamEdif.x / 2 / t) * 1.05;
+    camara.position.set(c.x + d * .78, d * .62, c.z + d * .12); controles.target.set(c.x, 0, c.z);
+  }
+  controles.update();
+}
+$('vGeneral').onclick = () => vista('general');
+$('vArriba').onclick = () => vista('arriba');
+
+function ajustar() {
+  const w = caja.clientWidth, h = caja.clientHeight;
+  render.setSize(w, h); etiquetas.setSize(w, h); camara.aspect = w / h; camara.updateProjectionMatrix();
+}
+new ResizeObserver(ajustar).observe(caja);
+let t0 = 0;
+(function animar(t) {
+  requestAnimationFrame(animar);
+  controles.update();
+  // techos: se ven desde lejos; al acercarse se ocultan para mirar los anaqueles
+  const verTechos = camara.position.distanceTo(controles.target) > 22 && camara.position.y > 6;
+  if (techos[0] && techos[0].visible !== verTechos) techos.forEach(t => t.visible = verTechos);
+  // los casilleros resaltados por la búsqueda laten suavemente
+  if (resaltadas.size) { const k = 1 + Math.sin(t / 220) * .08; resaltadas.forEach(c => objResalte(c)?.scale.setScalar(c[0] === 'Z' ? 1 + (k - 1) * .4 : k)); }
+  render.render(escena, camara); etiquetas.render(escena, camara);
+})(0);
+
+/* clic / toque sobre un casillero (sin confundirlo con girar la cámara) */
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
+render.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+render.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  const r = render.domElement.getBoundingClientRect();
+  ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ptr, camara);
+  const clicables = [...celdas.values()].map(c => c.mesh).concat([...areas.values()].map(a => a.mesh));
+  grupo.traverse(o => { if (o.userData.area && !clicables.includes(o)) clicables.push(o); });
+  const hit = ray.intersectObjects(clicables)[0];
+  if (!hit) return;
+  if (hit.object.userData.area) { mostrarArea(hit.object.userData.area); return; }
+  const c = hit.object.userData.codigo; elegirAnaquel(celdas.get(c).anaquel, false); mostrarCelda(c);
+});
+
+/* ═════ Panel de un casillero ═════ */
+function mostrarCelda(codigo) {
+  celdaSel = codigo;
+  areas.forEach(x => x.etiqueta.element.classList.remove('sel'));
+  const { m } = porUbic();
+  celdas.forEach((c, k) => { c.mesh.material = k === codigo ? matResalteDe(estado(m.get(k) || [])) : matDe(estado(m.get(k) || [])); });
+  const ls = m.get(codigo) || [];
+  const c = celdas.get(codigo);
+  marcar(codigo);
+  pintarPanel(`${codigo}`, c ? `${anaqueles.get(c.anaquel)?.zona} · Anaquel ${c.anaquel} · nivel ${c.nivel} · posición ${c.pos}` : '', ls);
+  document.querySelectorAll('.celda').forEach(b => b.classList.toggle('sel', b.dataset.c === codigo));
+}
+const matResalteDe = e => matDe(e);   // el casillero elegido conserva su color de estado; lo marca el marco amarillo
+function pintarPanel(titulo, sub, ls) {
+  const q = normTxt($('buscar').value.trim());
+  const cont = ls.filter(l => l.fisico != null).length;
+  $('panel').innerHTML = `<h3>${escapar(titulo)}</h3><span class="sub2">${escapar(sub)}</span>
+    ${modoInv && ls.length ? `<div class="prog"><i style="width:${(cont * 100 / ls.length).toFixed(0)}%"></i></div><span class="sub2">${cont} de ${ls.length} contados</span>` : ''}
+    <span class="sub2" style="margin:6px 0 2px">${ls.length ? `${ls.length} material${ls.length === 1 ? '' : 'es'}` : 'Casillero vacío'}</span>
+    ${ls.map(l => {
+      const hl = q && (l.material.startsWith(q) || normTxt(l.descripcion).includes(q));
+      const d = l.dif == null ? '' : `<span class="d ${l.dif > 0 ? 'mas' : l.dif < 0 ? 'menos' : 'cero'}">${l.dif > 0 ? '+' : ''}${num(l.dif)}</span>`;
+      return `<div class="mat ${hl ? 'hl' : ''}"><div><b>${escapar(l.material)}</b> ${escapar(l.descripcion)}<div class="f">${escapar(l.fase || 'Sin fase')}${l.quien ? ' · contó ' + escapar(l.quien) : ''}</div></div>
+        <div class="n">${modoInv ? `Sist. ${num(l.sistema)}<br>Fís. ${l.fisico == null ? '—' : num(l.fisico)} ${d}` : `${num(l.sistema)} ${escapar(l.unidad || '')}`}</div></div>`;
+    }).join('')}`;
+}
+
+/* ═════ Frente del anaquel (vista plana) ═════ */
+function elegirAnaquel(id, mover) {
+  anaqSel = id;
+  const { m } = porUbic();
+  $('chipsAnaq').innerHTML = [...anaqueles.entries()].map(([k, a]) => {
+    const n = [...m.entries()].filter(([c]) => c[0] === k).reduce((s, [, ls]) => s + ls.length, 0);
+    return `<button data-a="${k}" class="${k === id ? 'activo' : ''}">${k}<small>${n ? n + ' mat.' : 'vacío'}</small></button>`;
+  }).join('');
+  anaqueles.forEach((a, k) => a.etiqueta.element.classList.toggle('sel', k === id));
+  const a = anaqueles.get(id); if (!a) return;
+  $('frenteTit').textContent = `Frente del anaquel ${id} · ${a.zona}`;
+  $('grilla').style.gridTemplateColumns = `34px repeat(${a.pos}, minmax(78px,1fr))`;
+  let h = '';
+  for (let n = a.niv; n >= 1; n--) {               // el nivel de arriba se dibuja arriba
+    h += `<div class="niv">N${n}</div>`;
+    for (let p = 0; p < a.pos; p++) {
+      const c = id + n + LETRAS[p], ls = m.get(c) || [], e = estado(ls);
+      const fondo = e === 'vacia' ? '' : `background:${COL[e]}1f;border-color:${COL[e]};color:#14202b`;
+      const cont = ls.filter(l => l.fisico != null).length;
+      h += `<button class="celda ${e === 'vacia' ? 'vacia' : ''} ${c === celdaSel ? 'sel' : ''} ${resaltadas.has(c) ? 'hl' : ''}" data-c="${c}" style="${fondo}">
+        <b>${c}</b><span>${ls.length ? `${ls.length} mat.${modoInv ? ` · ${cont}/${ls.length}` : ''}` : 'vacío'}</span></button>`;
+    }
+  }
+  h += `<div></div>` + Array.from({ length: a.pos }, (_, p) => `<div class="niv">${LETRAS[p]}</div>`).join('');
+  $('grilla').innerHTML = h;
+  if (mover) enfocar(a.grupo);
+}
+$('chipsAnaq').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) elegirAnaquel(b.dataset.a, true); });
+$('grilla').addEventListener('click', e => { const b = e.target.closest('.celda:not(.vacia)'); if (b) { mostrarCelda(b.dataset.c); enfocar(celdas.get(b.dataset.c).mesh); } });
+
+// se mira el anaquel de frente, desde el pasillo
+function enfocar(obj) {
+  const p = new THREE.Vector3(); obj.getWorldPosition(p);
+  if (obj.userData.area) {
+    const z = areas.get(obj.userData.area).zona, r = Math.max(z.w, z.d);
+    controles.target.set(p.x, 0, p.z); camara.position.set(p.x + r * .9 + 3, r * .8 + 4, p.z + r * .3 + 2); controles.update(); return;
+  }
+  const esCelda = !!obj.userData.codigo;
+  const ga = esCelda ? obj.parent : obj, cont = ga.parent;
+  const q = new THREE.Quaternion();
+  const frente = new THREE.Vector3(0, 0, 1).applyQuaternion(ga.getWorldQuaternion(q));
+  const haciaPuerta = new THREE.Vector3(0, 0, 1).applyQuaternion(cont.getWorldQuaternion(q));
+  controles.target.copy(p); if (!esCelda) controles.target.y = 1.1;
+  // anaquel de pared lateral: el pasillo es angosto, se mira en diagonal desde la puerta
+  const lateral = Math.abs(frente.dot(haciaPuerta)) < .5;
+  const pasillo = Math.max(1, (cont.userData.ancho || 2.44) - 1.4), wCel = esCelda ? obj.geometry.parameters.width : 0;
+  const off = lateral ? frente.clone().multiplyScalar(esCelda ? pasillo * .8 : pasillo).add(haciaPuerta.clone().multiplyScalar(esCelda ? 1.8 + wCel : 4.2))
+                      : frente.clone().multiplyScalar(esCelda ? 2.6 : 3.6);
+  const pos = p.clone().add(off).add(new THREE.Vector3(0, esCelda ? .5 : 2.2, 0));
+  const z = ZONAS.find(x => x.id === cont.userData.zona);
+  if (z && z.oficina) {   // en la oficina la cámara se queda adentro (la fachada es pared)
+    const loc = cont.worldToLocal(pos.clone());
+    loc.x = THREE.MathUtils.clamp(loc.x, -z.ancho / 2 + .3, z.ancho / 2 - .3); loc.z = THREE.MathUtils.clamp(loc.z, -z.largo / 2 + .3, z.largo / 2 - .3);
+    pos.copy(cont.localToWorld(loc));
+  }
+  camara.position.copy(pos);
+  controles.update();
+}
+// marco amarillo alrededor del casillero elegido
+const marcoSel = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xff9f00, depthTest: false }));
+function marcar(codigo) {
+  marcoSel.removeFromParent();
+  const c = celdas.get(codigo); if (!c) return;
+  const g = c.mesh.geometry.parameters;
+  marcoSel.scale.set(g.width * 1.12, g.height * 1.2, g.depth * 1.12); marcoSel.position.copy(c.mesh.position);
+  c.mesh.parent.add(marcoSel);
+}
+
+/* ═════ Fuera de anaquel ═════ */
+function pintarFuera() {
+  const { fuera } = porUbic();
+  $('fuera').innerHTML = [...fuera.entries()].sort((a, b) => b[1].length - a[1].length)
+    .map(([k, ls]) => `<button data-f="${escapar(k)}">${escapar(k)}<small>${ls.length}${modoInv ? ' · ' + ls.filter(l => l.fisico != null).length + ' contados' : ''}</small></button>`).join('')
+    || '<span class="sub2">Todos los materiales tienen casillero.</span>';
+}
+$('fuera').addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  const ls = porUbic().fuera.get(b.dataset.f) || [];
+  celdaSel = null; const { m } = porUbic(); celdas.forEach((c, k) => c.mesh.material = matDe(estado(m.get(k) || [])));
+  const z = zonaDeFuera(b.dataset.f);
+  if (z && areas.get(z.id)) { areas.forEach((x, k) => x.etiqueta.element.classList.toggle('sel', k === z.id)); enfocar(areas.get(z.id).mesh); }
+  pintarPanel(b.dataset.f, z ? z.nombre : 'Fuera de anaquel (sin lugar en el mapa)', ls);
+  $('panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+
+/* ═════ Leyenda ═════ */
+function pintarLeyenda() {
+  const it = modoInv ? [['pend', 'Pendiente'], ['parcial', 'Contado en parte'], ['ok', 'Exacto'], ['falta', 'Faltante (−)'], ['sobra', 'Sobrante (+)'], ['vacia', 'Vacío']]
+                     : [['stock', 'Con materiales'], ['vacia', 'Vacío']];
+  $('leyenda').innerHTML = it.map(([k, t]) => `<span><i style="background:${COL[k]};${k === 'vacia' ? 'border:1px dashed #9aa6b2' : ''}"></i>${t}</span>`).join('')
+    + (modoInv ? ' <span class="en-vivo" id="vivo">En vivo</span>' : '');
+}
+
+/* ═════ Búsqueda ═════ */
+const objResalte = c => c.startsWith('Z:') ? areas.get(c.slice(2))?.mesh : celdas.get(c)?.mesh;
+function aplicarBusqueda() {
+  resaltadas.forEach(c => objResalte(c)?.scale.setScalar(1)); resaltadas = new Set();
+  const q = normTxt($('buscar').value.trim());
+  if (q.length >= 2) {
+    const pal = q.split(/\s+/);
+    for (const l of lineas) {
+      if (!(l.material.startsWith(q) || pal.every(p => normTxt(l.descripcion).includes(p)))) continue;
+      const u = leerUbic(l.ubicacion); if (u) { resaltadas.add(u.codigo); continue; }
+      const z = l.ubicacion && zonaDeFuera(normFuera(l.ubicacion)); if (z) resaltadas.add('Z:' + z.id);
+    }
+  }
+  document.querySelectorAll('.celda').forEach(b => b.classList.toggle('hl', resaltadas.has(b.dataset.c)));
+  return resaltadas;
+}
+let espera;
+$('buscar').addEventListener('input', () => {
+  clearTimeout(espera);
+  espera = setTimeout(() => {
+    const r = aplicarBusqueda();
+    if (!r.size) return;
+    const c = [...r].find(x => !x.startsWith('Z:'));
+    if (c) { elegirAnaquel(celdas.get(c).anaquel, false); mostrarCelda(c); enfocar(celdas.get(c).mesh); }
+    else { const id = [...r][0].slice(2); mostrarArea(id); enfocar(areas.get(id).mesh); }
+  }, 250);
+});
+
+/* ═════ En vivo durante un inventario ═════ */
+function conectar() {
+  if (canal) { sb.removeChannel(canal); canal = null; }
+  if (!modoInv) return;
+  canal = sb.channel('mapa-inv-' + modoInv)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'inventario_lineas', filter: 'inventario_id=eq.' + modoInv }, ({ new: n }) => {
+      const l = lineas.find(x => x.id === n.id); if (!l) return;
+      Object.assign(l, { fisico: n.cantidad_fisica == null ? null : Number(n.cantidad_fisica), dif: n.diferencia == null ? null : Number(n.diferencia), ubicacion: n.ubicacion, quien: n.contado_nombre });
+      clearTimeout(conectar.t); conectar.t = setTimeout(construir, 300);
+    }).subscribe();
+}
+
+/* ═════ Arranque ═════ */
+(async () => {
+  yo = await exigirSesion();
+  $('quienNombre').textContent = yo.nombre;
+  $('quienRol').textContent = ROLES[yo.rol] + (yo.es_admin ? ' · Administrador' : '');
+  const [a, inv] = await Promise.all([
+    sb.from('almacenes_obra').select('*').eq('activo', true).order('nombre'),
+    sb.from('inventarios').select('id,nombre,estado,almacen_obra_id,creado_en').order('creado_en', { ascending: false }).limit(30)
+  ]);
+  almacenes = a.data || [];
+  const { data: cuenta } = await sb.from('stock').select('almacen_obra_id').eq('en_sap', true).gt('cantidad', 0).limit(5000);
+  const mas = (cuenta || []).reduce((m, x) => (m[x.almacen_obra_id] = (m[x.almacen_obra_id] || 0) + 1, m), {});
+  almacenes.sort((x, y) => (mas[y.id] || 0) - (mas[x.id] || 0));
+  $('selAlm').innerHTML = almacenes.map(x => `<option value="${x.id}">${escapar(x.nombre)}</option>`).join('');
+  const qs = new URLSearchParams(location.search), invQs = Number(qs.get('inv')) || null;
+  const pintarInv = () => {
+    const alm = Number($('selAlm').value);
+    $('selInv').innerHTML = '<option value="">Stock actual (sin inventario)</option>' + (inv.data || []).filter(i => i.almacen_obra_id === alm)
+      .map(i => `<option value="${i.id}">${i.estado === 'abierto' ? '🟢 ' : ''}${escapar(i.nombre)}${i.estado === 'abierto' ? ' (abierto)' : ''}</option>`).join('');
+  };
+  if (invQs) { const i = (inv.data || []).find(x => x.id === invQs); if (i) $('selAlm').value = i.almacen_obra_id; }
+  pintarInv();
+  if (invQs) $('selInv').value = invQs;
+  else { const ab = (inv.data || []).find(i => i.estado === 'abierto' && i.almacen_obra_id === Number($('selAlm').value)); if (ab) $('selInv').value = ab.id; }
+  $('selAlm').addEventListener('change', () => { pintarInv(); celdaSel = null; cargar(); });
+  $('selInv').addEventListener('change', () => { celdaSel = null; cargar(); });
+  ajustar();
+  try { await cargar(); } catch (e) { aviso(mensajeError(e), 'error'); }
+})();
+</script>
+</body>
+</html>
