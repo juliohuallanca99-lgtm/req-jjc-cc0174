@@ -123,6 +123,7 @@ body.completa .leyenda{position:fixed;z-index:950;left:10px;top:10px;margin:0;ba
           <button type="button" id="vGeneral">Vista general</button>
           <button type="button" id="vArriba">Desde arriba</button>
           <button type="button" id="vCaminar" title="Recorrer el almacén como una persona">🚶 Caminar</button>
+          <button type="button" id="vSuelo" title="Cambiar el suelo entre tierra y la foto del dron">🟫 <span>Tierra</span></button>
           <button type="button" id="vCompleta" title="Pantalla completa">⛶ <span>Pantalla completa</span></button>
         </div>
         <div class="zoom3d" id="zoom3d">
@@ -165,6 +166,7 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
    Nivel 1 = abajo (piso). Posición A = adelante, junto a la puerta; B, C, D, E… avanzan hacia el fondo.
    En el anaquel del fondo de la oficina (D) las posiciones van de izquierda a derecha. */
 const FOTO_AEREA = '/mapa-aereo.jpg';   // foto del dron, alineada con el plano (subir junto a mapa.html)
+const TEXTURA_TIERRA = FOTO_AEREA.replace('mapa-aereo.jpg', 'tierra.jpg');   // suelo de tierra (subir junto a mapa.html)
 const PX = (x, y) => [x / 12.1, y / 13.04];
 const ZONAS = [
   { id: 'AB', nombre: 'Contenedor A-B', letreros: ['ALMACÉN DE EPP'],  etq: 'CONT. A-B', corto: 'A-B', tipo: 'cont', c: PX(177, 540), ancho: 2.44, largo: 12.19, puerta: 'este',
@@ -185,7 +187,7 @@ const ZONAS = [
   { id: 'PC', nombre: 'Patio C', etq: 'PATIO C', corto: 'Patio C', tipo: 'area', forma: 'piso', c: PX(375, 887), w: 7.4, d: 11.9, clave: /^PATIO C$/ },
   { id: 'PD', nombre: 'Patio D', etq: 'PATIO D', corto: 'Patio D', tipo: 'area', forma: 'piso', c: PX(485, 781), w: 7.4, d: 27.4, clave: /^PATIO D$/ }
 ];
-// cerco del almacén (línea roja del plano)
+// cerco del almacén (línea roja del plano): ahí va el muro perimetral
 const CERCO = [[95, 512], [372, 507], [372, 428], [578, 428], [565, 1150], [25, 1133], [68, 743], [95, 740], [95, 512]].map(([x, y]) => PX(x, y));
 const MIN_NIV = 5, MIN_POS = 4;
 const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -266,13 +268,34 @@ controles.enableDamping = true; controles.maxPolarAngle = Math.PI * 0.49; contro
 escena.add(new THREE.HemisphereLight(0xf4f1ea, 0x8a8174, 1.7));
 escena.background = new THREE.Color(0xd6dde4); escena.fog = new THREE.Fog(0xd6dde4, 140, 320);
 const sol = new THREE.DirectionalLight(0xffffff, 1.1); sol.position.set(10, 18, 8); escena.add(sol);
-const suelo = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshStandardMaterial({ color: 0xa3968a, roughness: 1 }));
-suelo.rotation.x = -Math.PI / 2; suelo.position.y = -0.03; escena.add(suelo);
+// suelo de tierra: textura que se repite cada 3 m, con manchas grandes para que no se note la repetición
+const LADO_SUELO = 600, TILE_TIERRA = 3;
+const manchas = lienzo(256, 256, (x, w, h) => {
+  x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 70; i++) {
+    const cx = Math.random() * w, cy = Math.random() * h, r = 18 + Math.random() * 60, g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    const v = 150 + Math.random() * 80 | 0; g.addColorStop(0, `rgba(${v},${v},${v},.55)`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+  }
+});
+manchas.colorSpace = THREE.NoColorSpace; manchas.wrapS = manchas.wrapT = THREE.RepeatWrapping; manchas.repeat.set(LADO_SUELO / 70, LADO_SUELO / 70);
+const matTierra = new THREE.MeshStandardMaterial({ color: 0xc9b9a4, roughness: 1, aoMap: manchas, aoMapIntensity: .9 });
+new THREE.TextureLoader().load(TEXTURA_TIERRA, t => {
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(LADO_SUELO / TILE_TIERRA, LADO_SUELO / TILE_TIERRA);
+  t.anisotropy = render.capabilities.getMaxAnisotropy(); matTierra.map = t; matTierra.color.set(0xffffff); matTierra.needsUpdate = true;
+});
+const suelo = new THREE.Mesh(new THREE.PlaneGeometry(LADO_SUELO, LADO_SUELO), matTierra);
+suelo.rotation.x = -Math.PI / 2; suelo.position.set(35, -0.03, 40); escena.add(suelo);
 // foto del dron: cubre x −50…118 m, z −26…100 m (ver alineación en el plano)
 const AEREO = { x0: -50, x1: 118, z0: -26, z1: 100 };
 const fotoPiso = new THREE.Mesh(new THREE.PlaneGeometry(AEREO.x1 - AEREO.x0, AEREO.z1 - AEREO.z0), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-fotoPiso.rotation.x = -Math.PI / 2; fotoPiso.position.set((AEREO.x0 + AEREO.x1) / 2, -0.015, (AEREO.z0 + AEREO.z1) / 2); escena.add(fotoPiso);
-new THREE.TextureLoader().load(FOTO_AEREA, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; fotoPiso.material.map = t; fotoPiso.material.needsUpdate = true; });
+fotoPiso.rotation.x = -Math.PI / 2; fotoPiso.position.set((AEREO.x0 + AEREO.x1) / 2, -0.015, (AEREO.z0 + AEREO.z1) / 2); fotoPiso.visible = false; escena.add(fotoPiso);
+let fotoCargada = false;
+function verFotoDron(si) {
+  fotoPiso.visible = si;
+  $('vSuelo').classList.toggle('activo', si); $('vSuelo').querySelector('span').textContent = si ? 'Foto dron' : 'Tierra';
+  if (si && !fotoCargada) { fotoCargada = true; new THREE.TextureLoader().load(FOTO_AEREA, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; fotoPiso.material.map = t; fotoPiso.material.needsUpdate = true; }); }
+}
 
 /* texturas dibujadas: plancha ondulada, puertas y letreros */
 function lienzo(w, h, dibujar) { const c = document.createElement('canvas'); c.width = w; c.height = h; dibujar(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
@@ -337,8 +360,7 @@ function construir() {
   const { m, enArea } = porUbic();
   const movil = caja.clientWidth < 640;
   // cerco rojo
-  const cerco = new THREE.Line(new THREE.BufferGeometry().setFromPoints(CERCO.map(([x, z]) => new THREE.Vector3(x, .03, z))), new THREE.LineBasicMaterial({ color: 0xd93a2b }));
-  grupo.add(cerco);
+  construirMuro(); construirFilasConos();
   for (const z of ZONAS) {
     const g = new THREE.Group(); g.position.set(z.c[0], 0, z.c[1]); g.userData.zona = z.id; grupo.add(g);
     if (z.tipo === 'area') { construirArea(z, g, enArea.get(z.id) || [], movil); continue; }
@@ -419,6 +441,96 @@ function construirCasco(z, g, alto) {
   const dintel = new THREE.Mesh(new THREE.BoxGeometry(W, .22, .12), new THREE.MeshStandardMaterial({ color: 0x6b737a })); dintel.position.set(0, alto - .11, L / 2); g.add(dintel);
 }
 
+/* ═════ Muro perimetral (la línea roja del plano) ═════ */
+const ALTO_MURO = 2.2, ANCHO_MURO = .2;
+const texMuro = lienzo(256, 128, (x, w, h) => {      // bloques de concreto con junta
+  x.fillStyle = '#b9b2a6'; x.fillRect(0, 0, w, h);
+  for (let f = 0; f < 4; f++) for (let c = -1; c < 4; c++) {
+    const ox = c * 64 + (f % 2 ? 32 : 0), oy = f * 32;
+    const t = 170 + Math.random() * 25 | 0; x.fillStyle = `rgb(${t},${t - 6},${t - 14})`; x.fillRect(ox + 2, oy + 2, 60, 28);
+  }
+  x.fillStyle = 'rgba(90,80,70,.12)'; for (let i = 0; i < 160; i++) x.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+});
+const matCoronaMuro = new THREE.MeshStandardMaterial({ color: 0x9d968b, roughness: .9 });
+function construirMuro() {
+  for (let i = 0; i < CERCO.length - 1; i++) {
+    const [x1, z1] = CERCO[i], [x2, z2] = CERCO[i + 1];
+    const L = Math.hypot(x2 - x1, z2 - z1); if (L < .05) continue;
+    const t = texMuro.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(L / 1.6, ALTO_MURO / .8); t.needsUpdate = true;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(L + ANCHO_MURO, ALTO_MURO, ANCHO_MURO), new THREE.MeshStandardMaterial({ map: t, roughness: .95 }));
+    m.position.set((x1 + x2) / 2, ALTO_MURO / 2, (z1 + z2) / 2); m.rotation.y = -Math.atan2(z2 - z1, x2 - x1); grupo.add(m);
+    const cor = new THREE.Mesh(new THREE.BoxGeometry(L + ANCHO_MURO + .06, .08, ANCHO_MURO + .08), matCoronaMuro);
+    cor.position.set((x1 + x2) / 2, ALTO_MURO + .04, (z1 + z2) / 2); cor.rotation.y = m.rotation.y; grupo.add(cor);
+  }
+}
+const cercaMuro = (pos, r) => {   // ¿choca con el muro? (para caminar)
+  for (let i = 0; i < CERCO.length - 1; i++) {
+    const [ax, az] = CERCO[i], [bx, bz] = CERCO[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+    const u = THREE.MathUtils.clamp(((pos.x - ax) * dx + (pos.z - az) * dz) / l2, 0, 1);
+    if (Math.hypot(pos.x - ax - u * dx, pos.z - az - u * dz) < r) return true;
+  }
+  return false;
+};
+
+/* ═════ Conos con barra amarilla y negra alrededor de los patios ═════ */
+const ALTO_CONO = .72, ALTO_BARRA = .62;
+// puntos repartidos por altura para que las franjas de la textura queden en su sitio
+const geoCono = new THREE.LatheGeometry(Array.from({ length: 13 }, (_, k) => { const f = k / 12; return new THREE.Vector2(.165 - .125 * f, f * ALTO_CONO); }), 20);
+const texCono = lienzo(8, 128, (x, w, h) => {     // naranja con dos franjas reflectivas blancas (v = 0 abajo)
+  x.fillStyle = '#ff5a14'; x.fillRect(0, 0, w, h);
+  x.fillStyle = '#f3f3f0'; [[.42, .56], [.66, .78]].forEach(([a, b]) => x.fillRect(0, h * (1 - b), w, h * (b - a)));
+});
+const matCono = new THREE.MeshStandardMaterial({ map: texCono, roughness: .55 });
+const geoBaseCono = new THREE.BoxGeometry(.42, .05, .42), matBaseCono = new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: .9 });
+const texBarra = lienzo(64, 8, (x, w, h) => { x.fillStyle = '#f5c400'; x.fillRect(0, 0, w, h); x.fillStyle = '#16181b'; x.fillRect(w / 2, 0, w / 2, h); });
+texBarra.wrapS = texBarra.wrapT = THREE.RepeatWrapping; texBarra.repeat.set(1, 6);
+const geoBarra = new THREE.CylinderGeometry(.022, .022, 1, 8, 1, true); geoBarra.rotateZ(Math.PI / 2);   // a lo largo de x
+const matBarra = new THREE.MeshStandardMaterial({ map: texBarra, roughness: .5 });
+function construirConos(z, g) {
+  const w = z.w / 2, d = z.d / 2, esq = [[-w, -d], [w, -d], [w, d], [-w, d]];
+  const puntos = [];
+  for (let i = 0; i < 4; i++) {
+    const [ax, az] = esq[i], [bx, bz] = esq[(i + 1) % 4], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 2.1));
+    for (let k = 0; k < n; k++) puntos.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+  }
+  const conos = new THREE.InstancedMesh(geoCono, matCono, puntos.length), bases = new THREE.InstancedMesh(geoBaseCono, matBaseCono, puntos.length);
+  const barras = new THREE.InstancedMesh(geoBarra, matBarra, puntos.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), eY = new THREE.Vector3(0, 1, 0);
+  puntos.forEach(([x, zz], i) => {
+    m.makeTranslation(x, .05, zz); conos.setMatrixAt(i, m);
+    m.makeTranslation(x, .025, zz); bases.setMatrixAt(i, m);
+    const [x2, z2] = puntos[(i + 1) % puntos.length], L = Math.hypot(x2 - x, z2 - zz);
+    q.setFromAxisAngle(eY, -Math.atan2(z2 - zz, x2 - x));
+    m.compose(new THREE.Vector3((x + x2) / 2, ALTO_BARRA, (zz + z2) / 2), q, new THREE.Vector3(L - .1, 1, 1)); barras.setMatrixAt(i, m);
+  });
+  g.add(conos, bases, barras);
+}
+
+/* ═════ Filas de conos de la vista del dron (en metros, sobre líneas blancas pintadas) ═════ */
+const LINEAS_CONOS = [
+  [[23.9, 42.2], [23.9, 43.9], [40.2, 43.4], [40.2, 42.0]],     // frente de productos químicos
+  [[23.8, 55.8], [28.4, 54.4]],                                  // salida hacia los patios
+  [[23.8, 55.8], [24.3, 57.7], [24.3, 74.1]],                    // frente del galpón
+  [[24.3, 74.1], [8.0, 74.1]],                                   // lado sur del galpón
+  [[8.6, 76.0], [21.6, 76.0], [21.6, 82.2]],                     // zona de contenedores chicos
+  [[22.3, 77.6], [22.8, 79.8]],
+  [[22.4, 84.3], [22.8, 79.8], [42.5, 81.6]]                     // zona del fondo
+];
+const matLineaBlanca = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: .8 });
+function construirFilasConos() {
+  const pts = [];
+  for (const l of LINEAS_CONOS) for (let i = 0; i < l.length - 1; i++) {
+    const [ax, az] = l[i], [bx, bz] = l[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 2.3));
+    for (let k = (i === 0 ? 0 : 1); k <= n; k++) pts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+    const raya = new THREE.Mesh(new THREE.BoxGeometry(L, .012, .12), matLineaBlanca);
+    raya.position.set((ax + bx) / 2, .006, (az + bz) / 2); raya.rotation.y = -Math.atan2(bz - az, bx - ax); grupo.add(raya);
+  }
+  const uniq = pts.filter((p, i) => pts.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < .4) === i);
+  const conos = new THREE.InstancedMesh(geoCono, matCono, uniq.length), bases = new THREE.InstancedMesh(geoBaseCono, matBaseCono, uniq.length), m = new THREE.Matrix4();
+  uniq.forEach(([x, z], i) => { m.makeTranslation(x, .05, z); conos.setMatrixAt(i, m); m.makeTranslation(x, .025, z); bases.setMatrixAt(i, m); });
+  grupo.add(conos, bases);
+}
+
 // áreas sin casilleros (galpón, Marcobre, químicos, patios): se pintan con el estado de sus materiales
 function construirArea(z, g, ls, movil) {
   const e = estado(ls);
@@ -431,7 +543,7 @@ function construirArea(z, g, ls, movil) {
     return m;
   };
   let mesh;
-  if (z.forma === 'piso') mesh = huella(z.w, z.d);
+  if (z.forma === 'piso') { mesh = huella(z.w, z.d); construirConos(z, g); }
   else if (z.forma === 'techo') {
     mesh = huella(z.w, z.d);
     const techo = new THREE.Mesh(new THREE.BoxGeometry(z.w + .8, .1, z.d + .8), matOnd('techo', z.w * 1.6, 1)); techo.position.y = z.alto; g.add(techo); techos.push(techo);
@@ -483,6 +595,8 @@ function ponerCompleta(si) {
   } catch {}
   setTimeout(ajustar, 60);
 }
+$('vSuelo').onclick = () => verFotoDron(!fotoPiso.visible);
+verFotoDron(true);   // por defecto: la foto del dron como suelo
 $('vCompleta').onclick = () => ponerCompleta(!document.body.classList.contains('completa'));
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('completa')) ponerCompleta(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('completa') && !document.fullscreenElement) ponerCompleta(false); });
@@ -529,10 +643,15 @@ function mirarHacia(p) { const d = p.clone().sub(camara.position); yaw = Math.at
 
 // choques: no se atraviesan paredes; a los contenedores se entra por la puerta y a la oficina por su puerta
 function libre(pos) {
+  if (cercaMuro(pos, ANCHO_MURO / 2 + .3)) return false;
   for (const z of ZONAS) {
     const c = new THREE.Vector2(pos.x - z.c[0], pos.z - z.c[1]);
     if (z.tipo === 'area') {
       if (z.forma === 'caja' && Math.abs(c.x) < z.w / 2 + .25 && Math.abs(c.y) < z.d / 2 + .25) return false;
+      if (z.forma === 'piso') {   // la fila de conos y barras rodea el patio
+        const ax = Math.abs(c.x), az = Math.abs(c.y), m = .3;
+        if ((Math.abs(ax - z.w / 2) < m && az < z.d / 2 + m) || (Math.abs(az - z.d / 2) < m && ax < z.w / 2 + m)) return false;
+      }
       continue;
     }
     // a coordenadas del contenedor (puerta en +z local)
