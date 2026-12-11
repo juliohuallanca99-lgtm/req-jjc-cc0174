@@ -144,6 +144,8 @@
         <span class="en-vivo" id="enVivo">Conectando…</span>
         <a class="boton claro" id="btnMapa" href="/mapa" style="text-decoration:none">🗺️ Mapa</a>
         <button class="boton claro" id="btnExportar">⬇️ Excel</button>
+        <button class="boton claro" id="btnActualizar" hidden title="Subir un Excel nuevo de SAP: cambia la cantidad del sistema sin perder lo contado">🔄 Actualizar stock</button>
+        <input type="file" id="archivoAct" accept=".xlsx,.xls,.csv" hidden>
         <button class="boton peligro" id="btnEliminar" hidden>Eliminar</button>
         <button class="boton" id="btnCerrar" hidden>Cerrar inventario</button>
         <button class="boton" id="btnReabrir" hidden>Reabrir inventario</button>
@@ -182,6 +184,21 @@
   </section>
 </main>
 
+<!-- Actualizar stock del inventario -->
+<div class="velo" id="veloAct">
+  <div class="modal" style="max-width:620px">
+    <h3>Actualizar stock del inventario</h3>
+    <p class="sub" style="margin:0 0 10px">Se carga el Excel de SAP y cada línea toma la <b>cantidad del sistema</b> nueva.
+      Lo contado (cantidad física, quién y cuándo) <b>no se toca</b>; la diferencia se recalcula sola.</p>
+    <div id="aResumen"></div>
+    <div class="fallo" id="aFallo"></div>
+    <div class="acciones">
+      <button type="button" class="boton claro" onclick="cerrarModal('veloAct')">Cancelar</button>
+      <button type="button" class="boton" id="aConfirmar">Actualizar</button>
+    </div>
+  </div>
+</div>
+
 <!-- Nuevo inventario -->
 <div class="velo" id="veloNuevo">
   <form class="modal" id="formNuevo">
@@ -191,7 +208,7 @@
     <div class="abiertos" id="nAbiertos" hidden></div>
     <div class="campo"><label>¿Qué vas a inventariar?</label>
       <div class="checks" id="nCats"><small>Elige primero el almacén.</small></div></div>
-    <p class="sub" style="margin:0">Se toma la cantidad actual del sistema de cada línea con stock de ese almacén. Si después cargas SAP, este inventario no cambia.</p>
+    <p class="sub" style="margin:0">Se toma la cantidad actual del sistema de cada línea con stock de ese almacén. Si después cargas SAP, este inventario no cambia, salvo que uses «🔄 Actualizar stock» dentro del inventario.</p>
     <div class="fallo" id="nFallo"></div>
     <div class="acciones">
       <button type="button" class="boton claro" onclick="cerrarModal('veloNuevo')">Cancelar</button>
@@ -313,7 +330,7 @@ async function verDetalle(id) {
     inv = r.data;
     const [ls, pr] = await Promise.all([
       traerTodo(() => sb.from('inventario_lineas')
-        .select('id,stock_id,cantidad_sistema,cantidad_fisica,diferencia,ubicacion,contado_nombre,contado_en,veces,stock(material,descripcion,unidad,lote,fase,usuario)')
+        .select('id,stock_id,cantidad_sistema,cantidad_fisica,diferencia,ubicacion,contado_nombre,contado_en,veces,stock(material,descripcion,unidad,lote,fase,usuario,centro,almacen_sap)')
         .eq('inventario_id', id).order('id')),
       precios ? traerTodo(() => sb.from('stock_precios').select('stock_id,precio')) : Promise.resolve([])
     ]);
@@ -355,10 +372,12 @@ function pintarCabecera() {
   $('dNombre').textContent = inv.nombre + (inv.categorias?.length ? ' · ' + inv.categorias.map(catNombre).join(', ') : '');
   $('dSub').textContent = `${nombreAlm(inv.almacen_obra_id)} · abierto ${fechaHora(inv.creado_en)} por ${inv.creado_nombre || '—'}` +
     (inv.cerrado_en ? ` · cerrado ${fechaHora(inv.cerrado_en)} por ${inv.cerrado_nombre || '—'}` : '') +
-    (inv.eventos || []).filter(e => e.accion === 'Reabierto').map(e => ` · reabierto ${fechaHora(e.fecha)} por ${e.por}`).join('');
+    (inv.eventos || []).filter(e => e.accion === 'Reabierto').map(e => ` · reabierto ${fechaHora(e.fecha)} por ${e.por}`).join('') +
+    (inv.eventos || []).filter(e => e.accion === 'Stock actualizado').slice(-1).map(e => ` · stock actualizado ${fechaHora(e.fecha)} por ${e.por}`).join('');
   $('btnCerrar').hidden = !(editor && abierto());
   $('btnEliminar').hidden = !(editor && abierto() && !lineas.some(l => l.veces > 0));
   $('btnReabrir').hidden = !(editor && !abierto());
+  $('btnActualizar').hidden = !(editor && abierto());
   const av = $('avisoLectura');
   if (!abierto()) { av.hidden = false; av.textContent = 'Este inventario está cerrado. Solo se puede consultar y descargar.' + (editor ? ' Si se cerró por error, usa «Reabrir inventario».' : ''); }
   else if (!contador) { av.hidden = false; av.textContent = 'Puedes ver el avance en vivo. Para contar, pide al administrador el permiso «Puede contar inventario físico».'; }
@@ -515,12 +534,15 @@ function conectar() {
       const l = porId.get(n.id); if (!l) return;
       const deOtro = n.contado_en !== l.contado_en || n.ubicacion !== l.ubicacion || String(n.cantidad_fisica) !== String(l.cantidad_fisica);
       Object.assign(l, { cantidad_fisica: n.cantidad_fisica, diferencia: n.diferencia, ubicacion: n.ubicacion,
-        contado_nombre: n.contado_nombre, contado_en: n.contado_en, veces: n.veces });
+        contado_nombre: n.contado_nombre, contado_en: n.contado_en, veces: n.veces, cantidad_sistema: n.cantidad_sistema });
       if (deOtro) { refrescarFila(l, true); pintarCifras(); }
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'inventarios', filter: 'id=eq.' + inv.id }, ({ new: n }) => {
       const cerro = inv.estado === 'abierto' && n.estado === 'cerrado';
+      const ultimo = e => (e || []).filter(x => x.accion === 'Stock actualizado').length;
+      const actualizado = ultimo(n.eventos) > ultimo(inv.eventos);
       inv = n; pintarCabecera();
+      if (actualizado && !actualizandoYo) { aviso(`${n.eventos.at(-1)?.por || 'Almacén'} actualizó el stock; se recargan las cantidades del sistema`, 'info'); verDetalle(inv.id); return; }
       if (cerro) { aviso(`${n.cerrado_nombre || 'Almacén'} cerró el inventario`, 'info'); pintarFilas(); }
       else if (n.estado === 'abierto' && !$('cuerpo').querySelector('.fis:not([disabled])') && puedeContar()) { aviso('El inventario fue reabierto', 'info'); pintarFilas(); }
     })
@@ -581,6 +603,93 @@ $('btnEliminar').addEventListener('click', async () => {
   const { error } = await sb.rpc('eliminar_inventario', { p_id: inv.id });
   if (error) { aviso(mensajeError(error), 'error'); return; }
   location.href = '/inventario';
+});
+
+/* ── Actualizar stock con un Excel nuevo de SAP (sin perder lo contado) ── */
+const sinTildes = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const COLUMNAS = {     // las mismas columnas que lee «Cargar stock»
+  'material': 'material', 'descripcion del material': 'descripcion', 'descripcion': 'descripcion', 'centro': 'centro',
+  'almacen': 'almacen_sap', 'fase de proyecto': 'fase', 'lote': 'lote', 'unidad medida base': 'unidad', 'unidad': 'unidad',
+  'libre utilizacion': 'cantidad', 'moneda': 'moneda', 'valor libre util.': 'valor', 'valor libre util': 'valor',
+  'precio variable': 'precio', 'usuario': 'usuario', 'ubicacion': 'ubicacion', 'proyeco': 'proyecto', 'proyecto': 'proyecto',
+  'numero de stock especial': 'fase', 'n° de stock especial': 'fase', 'stock especial': 'fase', 'elemento pep': 'fase', 'pep': 'fase',
+  'fase': 'fase', 'nombre 1': 'proyecto', 'cantidad': 'cantidad', 'unidad de medida base': 'unidad'
+};
+const claveDe = f => [f.material, f.centro || '', f.almacen_sap || '', f.fase || '', f.lote || ''].join('|');
+let filasAct = [], colsAct = {}, actualizandoYo = false;
+$('btnActualizar').addEventListener('click', () => { $('archivoAct').value = ''; $('archivoAct').click(); });
+$('archivoAct').addEventListener('change', async () => {
+  const file = $('archivoAct').files[0]; if (!file) return;
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    let filas = null;
+    for (const h of wb.SheetNames) {
+      const d = XLSX.utils.sheet_to_json(wb.Sheets[h], { defval: '', raw: true });
+      if (d.length && Object.keys(d[0]).some(k => sinTildes(k) === 'material')) { filas = d; break; }
+    }
+    if (!filas) throw new Error('No encontré la columna «Material». Revisa que sea el reporte de stock de SAP.');
+    const texto = v => (v === null || v === undefined) ? '' : String(v).trim();
+    colsAct = {};
+    for (const k of Object.keys(filas[0])) { const c = COLUMNAS[sinTildes(k)]; if (c && !colsAct[c]) colsAct[c] = k; }
+    filasAct = filas.map(r => {
+      const f = {};
+      for (const [k, v] of Object.entries(r)) { const c = COLUMNAS[sinTildes(k)]; if (c) f[c] = v; }
+      for (const k of ['material', 'descripcion', 'centro', 'almacen_sap', 'fase', 'lote', 'unidad', 'moneda', 'usuario', 'ubicacion', 'proyecto']) f[k] = texto(f[k]);
+      if (/^\d{1,3}$/.test(f.almacen_sap)) f.almacen_sap = f.almacen_sap.padStart(4, '0');
+      if (/^\d{1,3}$/.test(f.centro)) f.centro = f.centro.padStart(4, '0');
+      for (const k of ['cantidad', 'valor', 'precio']) { const n = Number(String(f[k] ?? '').replace(/,/g, '')); f[k] = isFinite(n) ? n : 0; }
+      return f;
+    }).filter(f => f.material && f.cantidad > 0);
+    if (!filasAct.length) throw new Error('El archivo no tiene materiales con stock.');
+    $('aConfirmar').dataset.archivo = file.name;
+    $('aFallo').textContent = '';
+    previaAct();
+    $('veloAct').classList.add('abierto');
+  } catch (e) { aviso(mensajeError(e), 'error'); }
+});
+function previaAct() {
+  const enArchivo = new Map(); filasAct.forEach(f => { const k = claveDe(f); if (!enArchivo.has(k)) enArchivo.set(k, f); });
+  const cats = inv.categorias?.length ? inv.categorias : null;
+  let sube = 0, baja = 0, contadasCambian = 0, quitadas = 0, quedanCero = 0;
+  const claves = new Set();
+  for (const l of lineas) {
+    const k = claveDe(l); claves.add(k);
+    const f = enArchivo.get(k), nuevo = f ? f.cantidad : 0, antes = Number(l.cantidad_sistema);
+    if (!f && l.cantidad_fisica == null && !l.veces) { quitadas++; continue; }
+    if (nuevo > antes) sube++; else if (nuevo < antes) baja++;
+    if (!f) quedanCero++;
+    if (nuevo !== antes && l.cantidad_fisica != null) contadasCambian++;
+  }
+  const nuevas = [...enArchivo.values()].filter(f => !claves.has(claveDe(f)) && (!cats || cats.includes(String(f.material).charAt(0)))).length;
+  const peligro = !colsAct.fase && lineas.some(l => l.fase);
+  const col = k => colsAct[k] ? `«${escapar(colsAct[k])}»` : '<span style="color:var(--rojo)">no está</span>';
+  $('aConfirmar').disabled = peligro;
+  $('aResumen').innerHTML = `<div class="prev" style="background:var(--campo);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.7">
+      Archivo: <b>${escapar($('aConfirmar').dataset.archivo)}</b> · ${num(filasAct.length, 0)} líneas con stock<br>
+      Columnas leídas: código ${col('material')} · cantidad ${col('cantidad')} · fase / PEP ${col('fase')} · lote ${col('lote')}<br>
+      En este inventario:
+      <b style="color:var(--verde)">▲ suben ${num(sube, 0)}</b> · <b style="color:var(--rojo)">▼ bajan ${num(baja, 0)}</b>${quedanCero ? ` (${num(quedanCero, 0)} quedan en 0)` : ''}
+      · <b>nuevas ${num(nuevas, 0)}</b> (entran pendientes de contar)
+      · quitadas ${num(quitadas, 0)} (ya no están en SAP y no se habían contado)<br>
+      Ya contadas a las que les cambia el sistema: <b>${num(contadasCambian, 0)}</b> — conservan su conteo y su diferencia se recalcula.</div>
+    <p class="sub" style="margin:8px 0 0;font-size:13px">También se actualiza el stock de ${escapar(nombreAlm(inv.almacen_obra_id))} y los otros inventarios abiertos de ese almacén.
+      Los materiales del almacén que no vengan en el archivo quedan en 0, igual que en «Cargar stock».</p>
+    ${peligro ? `<div class="prev" style="background:#fdeeec;border-left:4px solid var(--rojo);border-radius:8px;padding:10px 12px;margin-top:8px;font-size:14px">
+      ⚠️ <b>Este archivo no trae la columna de fase</b> (Fase de proyecto o Número de stock especial) y el inventario sí tiene líneas con fase:
+      no coincidirían y se duplicarían. Descarga el reporte de SAP con la fase.
+      <label style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="aForzar"> Entiendo, actualizar de todos modos</label></div>` : ''}`;
+  $('aForzar')?.addEventListener('change', () => { $('aConfirmar').disabled = !$('aForzar').checked; });
+}
+$('aConfirmar').addEventListener('click', async () => {
+  const btn = $('aConfirmar'); btn.disabled = true; btn.textContent = 'Actualizando…'; actualizandoYo = true;
+  const { data, error } = await sb.rpc('actualizar_sistema_inventario', { p_inventario: inv.id, p_archivo: btn.dataset.archivo, p_filas: filasAct });
+  btn.disabled = false; btn.textContent = 'Actualizar';
+  setTimeout(() => { actualizandoYo = false; }, 4000);
+  if (error) { $('aFallo').textContent = mensajeError(error); actualizandoYo = false; return; }
+  cerrarModal('veloAct');
+  const e = data.este || {};
+  aviso(`Stock actualizado: ${e.sube || 0} suben, ${e.baja || 0} bajan, ${e.nuevas || 0} nuevas, ${e.quitadas || 0} quitadas. Los conteos se mantienen.`);
+  await verDetalle(inv.id);
 });
 
 /* ── Excel ── */
