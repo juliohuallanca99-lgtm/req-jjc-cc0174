@@ -264,7 +264,9 @@ const etiquetas = new CSS2DRenderer();
 etiquetas.domElement.style.position = 'absolute'; etiquetas.domElement.style.inset = '0'; etiquetas.domElement.style.pointerEvents = 'none';
 cont.appendChild(etiquetas.domElement);
 const controles = new OrbitControls(camara, render.domElement);
-controles.enableDamping = true; controles.maxPolarAngle = Math.PI * 0.49; controles.minDistance = .6; controles.maxDistance = 160;
+controles.enableDamping = true; controles.maxPolarAngle = Math.PI * 0.49; controles.minDistance = 1.2; controles.maxDistance = 160;
+// la rueda del mouse acerca hacia donde apunta el cursor (no hacia el centro del mapa)
+controles.zoomToCursor = true; controles.zoomSpeed = .9;
 escena.add(new THREE.HemisphereLight(0xf4f1ea, 0x8a8174, 1.7));
 escena.background = new THREE.Color(0xd6dde4); escena.fog = new THREE.Fog(0xd6dde4, 140, 320);
 const sol = new THREE.DirectionalLight(0xffffff, 1.1); sol.position.set(10, 18, 8); escena.add(sol);
@@ -826,7 +828,7 @@ let t0 = 0;
 (function animar(t) {
   requestAnimationFrame(animar);
   moverPorton(Math.min(.1, (t - (animar.tp || t)) / 1000)); animar.tp = t; pasoCaminar(t);
-  if (!caminando) controles.update();
+  if (!caminando) { controles.update(); if (camara.position.y < .5) camara.position.y = .5; }   // nunca bajo el piso
   // techos: se ven desde lejos; al acercarse se ocultan para mirar los anaqueles
   const verTechos = caminando || (camara.position.distanceTo(controles.target) > 22 && camara.position.y > 6);
   if (techos[0] && techos[0].visible !== verTechos) techos.forEach(t => t.visible = verTechos);
