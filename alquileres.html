@@ -15,6 +15,10 @@
 <style>
 .contenido{max-width:1400px}
 [hidden]{display:none !important}
+.pestanas{display:flex;gap:4px;border-bottom:2px solid var(--linea);margin:-6px 0 18px}
+.pestanas a{padding:10px 16px;font:600 15px 'Barlow',sans-serif;color:var(--gris);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-2px}
+.pestanas a.activa{color:var(--azul);border-bottom-color:var(--azul)}
+.pestanas a:hover{color:var(--azul)}
 .barra-sup{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .barra-sup .acciones{margin:0}
 .cifras{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:16px}
@@ -109,6 +113,10 @@ h4{font:600 15px 'Barlow',sans-serif;color:var(--azul);margin:18px 0 8px}
 </header>
 
 <main class="contenido">
+  <nav class="pestanas">
+    <a href="/alquileres" class="activa">Alquiler a proveedores</a>
+    <a href="/equipos">Equipos menores (UDE)</a>
+  </nav>
   <div class="barra-sup">
     <div><h2>Equipos en alquiler</h2><p class="sub" style="margin:0">Ingreso, tiempo de alquiler, vencimiento y documentos de cada equipo alquilado.</p></div>
     <div class="acciones">

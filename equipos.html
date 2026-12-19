@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equipos menores · JJC</title>
+<link rel="icon" href="/img/logo-jjc.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/estilo.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="/comun.js"></script>
+<style>
+.contenido{max-width:1440px}
+[hidden]{display:none !important}
+.pestanas{display:flex;gap:4px;border-bottom:2px solid var(--linea);margin:-6px 0 18px}
+.pestanas a{padding:10px 16px;font:600 15px 'Barlow',sans-serif;color:var(--gris);text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-2px}
+.pestanas a.activa{color:var(--azul);border-bottom-color:var(--azul)}
+.pestanas a:hover{color:var(--azul)}
+.barra-sup{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.barra-sup .acciones{margin:0;flex-wrap:wrap}
+.cifras{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.cifra{background:var(--papel);border:1px solid var(--linea);border-radius:12px;padding:12px 14px;border-top:3px solid var(--azul);cursor:pointer;text-align:left;font:inherit}
+.cifra:hover{border-color:#2f5bd0}
+.cifra b{display:block;font:600 24px/1.1 'Barlow',sans-serif;color:var(--azul)}
+.cifra span{font-size:12.5px;color:var(--gris2)}
+.cifra.ambar{border-top-color:var(--ambar)}.cifra.ambar b{color:var(--ambar)}
+.cifra.rojo{border-top-color:var(--rojo)}.cifra.rojo b{color:var(--rojo)}
+.cifra.verde{border-top-color:var(--verde)}.cifra.verde b{color:var(--verde)}
+.cifra.gris{border-top-color:#9aa6b4}.cifra.gris b{color:var(--gris)}
+.filtros{display:grid;grid-template-columns:1fr 190px 220px;gap:10px;margin-bottom:8px}
+.filtros input,.filtros select{width:100%;padding:10px 12px;font:400 15px 'Barlow',sans-serif;border:1px solid #b9c6d4;border-radius:10px;background:#fff}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chips button{border:1px solid var(--linea);background:#fff;border-radius:99px;padding:6px 12px;font:600 13.5px 'Barlow',sans-serif;color:var(--gris);cursor:pointer}
+.chips button.activo{background:var(--azul);border-color:var(--azul);color:#fff}
+.contador{font-size:13.5px;color:var(--gris2);margin:0 0 8px}
+.tabla td,.tabla th{font-size:13.5px;padding:9px 10px;vertical-align:top}
+.tabla td.desc{min-width:220px}
+.tabla td.nw{white-space:nowrap}
+.tabla tbody tr{cursor:pointer}
+.tabla tbody tr:hover td{background:#f5f8fd}
+.tabla tr.fuera td{color:var(--gris2)}
+.sub2{display:block;font-size:12px;color:var(--gris2)}
+.persona{color:var(--azul);font-weight:600;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.mov{display:inline-block;font:700 11.5px 'Barlow',sans-serif;letter-spacing:.03em;border-radius:6px;padding:3px 8px;white-space:nowrap}
+.mov.ASIGNADO{background:#e5f4ea;color:var(--verde)}
+.mov.INTERNADO{background:#e3ebfb;color:var(--azul)}
+.mov.P\/DEVOLUCION{background:#fdf3dd;color:var(--ambar)}
+.mov.DESMOVILIZADO{background:#eef1f5;color:var(--gris2)}
+.mov.SINIESTRADO{background:#fbe9e7;color:var(--rojo)}
+.proy{font:700 11px 'Barlow',sans-serif;border-radius:5px;padding:2px 6px;background:#e3ebfb;color:var(--azul);white-space:nowrap}
+.proy.p0171{background:#efe6fb;color:#6a3fb5}
+.alerta{background:#fff4e5;border:1px solid #f3c98b;border-left:5px solid var(--ambar);border-radius:12px;padding:12px 16px;margin-bottom:12px}
+.alerta.roja{background:#fdeeec;border-color:#efb7b0;border-left-color:var(--rojo)}
+.alerta{padding:10px 16px}
+.alerta summary{cursor:pointer;list-style:none}
+.alerta summary::-webkit-details-marker{display:none}
+.alerta summary::after{content:'Ver lista ▾';font-size:13px;color:var(--gris2);margin-left:6px}
+.alerta[open] summary::after{content:'Ocultar ▴'}
+.alerta b.t{display:inline;font-size:15px;color:var(--tinta)}
+.alerta ul{margin-top:8px !important}
+.alerta ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px;max-height:150px;overflow:auto}
+.alerta li{font-size:13.5px;cursor:pointer;padding:2px 0}
+.alerta li:hover{text-decoration:underline}
+.alerta .mas{font-size:13px;color:var(--gris2);margin-top:4px;cursor:pointer;text-decoration:underline}
+/* modales */
+.modal.grande{width:min(820px,100%)}
+.rejilla2{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+.rejilla2 .ancho{grid-column:1/-1}
+.campo textarea{width:100%;padding:10px 12px;font:400 15px 'Barlow',sans-serif;border:1px solid #b9c6d4;border-radius:9px;min-height:60px;resize:vertical}
+.campo input:disabled,.campo select:disabled,.campo textarea:disabled{background:var(--campo);color:var(--tinta)}
+.ficha-eq{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px 16px;background:var(--campo);border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.ficha-eq div small{display:block;font-size:11.5px;color:var(--gris2);text-transform:uppercase;letter-spacing:.04em}
+.ficha-eq div b{font-weight:600;font-size:14px;word-break:break-word}
+h4{font:600 15px 'Barlow',sans-serif;color:var(--azul);margin:18px 0 8px}
+.hist{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto;border:1px solid var(--linea);border-radius:10px}
+.hist li{padding:8px 12px;border-top:1px solid #eef1f5;font-size:13.5px}
+.hist li:first-child{border-top:0}
+.hist small{color:var(--gris2);display:block}
+.prev{background:var(--campo);border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.7}
+.prev.mal{background:#fdeeec;border-left:4px solid var(--rojo)}
+.prev.ojo{background:#fff4e5;border-left:4px solid var(--ambar)}
+.prev ul{margin:4px 0 0;padding-left:18px;max-height:150px;overflow:auto;font-size:13px;line-height:1.5}
+.paso{display:flex;gap:10px;align-items:flex-start;margin-bottom:10px;font-size:14px}
+.paso b.n{flex:0 0 26px;height:26px;border-radius:50%;background:var(--azul);color:#fff;display:grid;place-items:center;font-size:13px}
+@media(max-width:800px){
+  .filtros{grid-template-columns:1fr}
+  .rejilla2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header class="cabecera">
+  <img src="/img/marca-blanca.png" alt="JJC">
+  <div class="titulo"><small>ALMACÉN DE OBRA</small><b>Equipos en alquiler</b></div>
+  <div class="quien"><b id="quienNombre"></b><span id="quienRol"></span></div>
+  <a class="boton-cab" href="/">← Inicio</a>
+</header>
+
+<main class="contenido">
+  <nav class="pestanas">
+    <a href="/alquileres">Alquiler a proveedores</a>
+    <a href="/equipos" class="activa">Equipos menores (UDE)</a>
+  </nav>
+
+  <div class="barra-sup">
+    <div><h2>Equipos menores</h2><p class="sub" style="margin:0">Activos de JJC que llegan de UDE - Lima: ingreso, a quién están asignados y su devolución. Se cargan con la plantilla Excel.</p></div>
+    <div class="acciones">
+      <a class="boton claro" href="/plantilla-equipos-menores.xlsx" download style="text-decoration:none">📄 Descargar plantilla</a>
+      <button class="boton claro" id="btnExportar">⬇️ Descargar Excel</button>
+      <button class="boton" id="btnCargar" hidden>⬆️ Cargar plantilla</button>
+      <input type="file" id="archivo" accept=".xlsx,.xls" hidden>
+    </div>
+  </div>
+
+  <div class="cifras" id="cifras"></div>
+  <div id="alertas"></div>
+
+  <div class="filtros">
+    <input id="fBuscar" type="search" placeholder="🔍 Buscar código, descripción, serie, guía o persona">
+    <select id="fProy"><option value="">Todos los proyectos</option><option value="0174">0174 · Bateas</option><option value="0171">0171 · TSF 3</option></select>
+    <select id="fFrente"><option value="">Todos los frentes</option></select>
+  </div>
+  <div class="chips" id="chips">
+    <button data-f="obra" class="activo">En obra</button>
+    <button data-f="ASIGNADO">Asignados</button>
+    <button data-f="INTERNADO">En almacén</button>
+    <button data-f="P/DEVOLUCION">Por devolver</button>
+    <button data-f="DESMOVILIZADO">Desmovilizados</button>
+    <button data-f="SINIESTRADO">Siniestrados</button>
+    <button data-f="todos">Todos</button>
+  </div>
+  <div class="contador" id="contador"></div>
+  <div class="tabla-caja">
+    <table class="tabla">
+      <thead><tr><th>Proyecto</th><th>Cód. equipo</th><th>Descripción</th><th>Código AAFF</th><th>Ingreso</th><th>Movimiento</th><th>Asignado a / ubicación</th><th>Frente</th><th>Devolución</th></tr></thead>
+      <tbody id="cuerpo"><tr><td colspan="9" style="padding:30px;text-align:center;color:var(--gris2)">Cargando…</td></tr></tbody>
+    </table>
+  </div>
+</main>
+
+<datalist id="dlPersonas"></datalist>
+<datalist id="dlFrentes"></datalist>
+<datalist id="dlCargos"></datalist>
+
+<!-- Detalle / cambio puntual -->
+<div class="velo" id="veloEq">
+  <form class="modal grande" id="formEq" novalidate>
+    <h3 id="eTitulo"></h3>
+    <div class="ficha-eq" id="eFicha"></div>
+    <div class="rejilla2">
+      <div class="campo"><label for="eMov">Movimiento</label>
+        <select id="eMov"><option value="INTERNADO">INTERNADO · en almacén</option><option value="ASIGNADO">ASIGNADO</option><option value="P/DEVOLUCION">P/DEVOLUCION · por devolver</option><option value="DESMOVILIZADO">DESMOVILIZADO · salió del proyecto</option><option value="SINIESTRADO">SINIESTRADO</option></select></div>
+      <div class="campo"><label for="eAsig">Asignación / ubicación</label><input id="eAsig" list="dlPersonas" autocomplete="off"></div>
+      <div class="campo"><label for="eFrente">Frente</label><input id="eFrente" list="dlFrentes" autocomplete="off"></div>
+      <div class="campo"><label for="eCargo">Cargo</label><input id="eCargo" list="dlCargos" autocomplete="off"></div>
+      <div class="campo"><label for="eDev">Fecha de devolución</label><input type="date" id="eDev"></div>
+      <div class="campo"><label for="eGuiaSal">Guía de salida</label><input id="eGuiaSal" autocomplete="off" placeholder="T174-255"></div>
+      <div class="campo ancho"><label for="eObs">Observaciones</label><textarea id="eObs"></textarea></div>
+    </div>
+    <div id="bloqueOtras" hidden><h4>Otros ingresos del mismo equipo</h4><ul class="hist" id="eOtras"></ul></div>
+    <h4>Historial</h4><ul class="hist" id="eHist"></ul>
+    <div class="fallo" id="eFallo"></div>
+    <div class="acciones">
+      <button type="button" class="boton claro" id="eEliminar" hidden style="margin-right:auto;color:var(--rojo)">Eliminar</button>
+      <button type="button" class="boton claro" onclick="cerrar('veloEq')">Cerrar</button>
+      <button class="boton" id="eGuardar">Guardar cambio</button>
+    </div>
+  </form>
+</div>
+
+<!-- Carga de plantilla -->
+<div class="velo" id="veloCarga">
+  <div class="modal grande">
+    <h3>Cargar plantilla de equipos menores</h3>
+    <div id="cResumen"></div>
+    <div class="fallo" id="cFallo"></div>
+    <div class="acciones">
+      <button type="button" class="boton claro" onclick="cerrar('veloCarga')">Cancelar</button>
+      <button type="button" class="boton" id="cConfirmar">Cargar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let yo, editor = false, lista = [], filtro = 'obra', abierto = null, filasCarga = [];
+const MOVS = ['INTERNADO', 'ASIGNADO', 'P/DEVOLUCION', 'DESMOVILIZADO', 'SINIESTRADO'];
+const PROY = { '0174': '0174 · Bateas', '0171': '0171 · TSF 3' };
+const ACTIVO = m => m !== 'DESMOVILIZADO';                  // sigue en el proyecto
+const cerrar = id => $(id).classList.remove('abierto');
+const aFecha = s => { if (!s) return null; const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const fCorta = s => s ? aFecha(s).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const fechaHora = f => f ? new Date(f).toLocaleString('es-PE', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const dias = (a, b) => Math.round((aFecha(b) - aFecha(a)) / 864e5);
+const esCesado = e => /CESAD/i.test(`${e.frente || ''} ${e.cargo || ''}`);
+const claveDe = f => [f.proyecto, f.cod_equipo || '', f.codigo_aaff || '', f.guia_ingreso || ''].join('|').toUpperCase();
+
+/* ═════ Datos ═════ */
+async function cargar() {
+  const filas = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await sb.from('equipos_menores').select('*').order('fecha_ingreso', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).range(desde, desde + 999);
+    if (error) { aviso(mensajeError(error), 'error'); $('cuerpo').innerHTML = `<tr><td colspan="9" class="fallo" style="padding:20px">${escapar(mensajeError(error))}</td></tr>`; return; }
+    filas.push(...data); if (data.length < 1000) break;
+  }
+  lista = filas;
+  const unicos = k => [...new Set(lista.map(e => e[k]).filter(Boolean))].sort();
+  const fr = $('fFrente').value;
+  $('fFrente').innerHTML = '<option value="">Todos los frentes</option>' + unicos('frente').map(f => `<option>${escapar(f)}</option>`).join('');
+  $('fFrente').value = fr;
+  $('dlPersonas').innerHTML = unicos('asignado_a').map(v => `<option value="${escapar(v)}">`).join('');
+  $('dlFrentes').innerHTML = unicos('frente').map(v => `<option value="${escapar(v)}">`).join('');
+  $('dlCargos').innerHTML = unicos('cargo').map(v => `<option value="${escapar(v)}">`).join('');
+  pintar();
+}
+
+function pintar() {
+  const proy = $('fProy').value;
+  const base = lista.filter(e => !proy || e.proyecto === proy);
+  const n = m => base.filter(e => e.movimiento === m).length;
+  $('cifras').innerHTML = `
+    <button class="cifra" data-f="obra"><b>${base.filter(e => ACTIVO(e.movimiento)).length}</b><span>En obra</span></button>
+    <button class="cifra verde" data-f="ASIGNADO"><b>${n('ASIGNADO')}</b><span>Asignados</span></button>
+    <button class="cifra" data-f="INTERNADO"><b>${n('INTERNADO')}</b><span>En almacén</span></button>
+    <button class="cifra ambar" data-f="P/DEVOLUCION"><b>${n('P/DEVOLUCION')}</b><span>Por devolver a UDE</span></button>
+    <button class="cifra gris" data-f="DESMOVILIZADO"><b>${n('DESMOVILIZADO')}</b><span>Desmovilizados</span></button>
+    <button class="cifra rojo" data-f="SINIESTRADO"><b>${n('SINIESTRADO')}</b><span>Siniestrados</span></button>`;
+  pintarAlertas(base);
+
+  const q = $('fBuscar').value.trim().toLowerCase(), fr = $('fFrente').value;
+  const vista = base.filter(e => {
+    if (filtro === 'obra' && !ACTIVO(e.movimiento)) return false;
+    if (MOVS.includes(filtro) && e.movimiento !== filtro) return false;
+    if (fr && e.frente !== fr) return false;
+    if (q && !`${e.cod_equipo || ''} ${e.descripcion} ${e.modelo || ''} ${e.serie || ''} ${e.codigo_aaff || ''} ${e.material || ''} ${e.guia_ingreso || ''} ${e.guia_salida || ''} ${e.asignado_a || ''} ${e.cargo || ''} ${e.frente || ''} ${e.observaciones || ''}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  $('contador').textContent = `${vista.length} de ${base.length} registros`;
+  $('cuerpo').innerHTML = vista.slice(0, 600).map(e => `<tr data-id="${e.id}" class="${ACTIVO(e.movimiento) ? '' : 'fuera'}">
+      <td><span class="proy p${e.proyecto}">${e.proyecto}</span></td>
+      <td class="nw mono"><b>${escapar(e.cod_equipo || '—')}</b></td>
+      <td class="desc">${escapar(e.descripcion)}<span class="sub2">${[e.modelo && 'Mod. ' + e.modelo, e.serie && 'Serie ' + e.serie].filter(Boolean).map(escapar).join(' · ')}</span></td>
+      <td class="nw mono">${escapar(e.codigo_aaff || '—')}${e.material ? `<span class="sub2">Mat. ${escapar(e.material)}</span>` : ''}</td>
+      <td class="nw">${fCorta(e.fecha_ingreso)}<span class="sub2">${escapar(e.guia_ingreso || '')}</span></td>
+      <td><span class="mov ${e.movimiento}">${e.movimiento}</span>${e.movimiento === 'ASIGNADO' && esCesado(e) ? '<span class="sub2" style="color:var(--rojo);font-weight:600">Personal cesado</span>' : ''}</td>
+      <td>${e.asignado_a ? `<span class="persona" data-persona="${escapar(e.asignado_a)}" title="Ver todo lo que tiene">${escapar(e.asignado_a)}</span>` : '—'}${e.cargo ? `<span class="sub2">${escapar(e.cargo)}</span>` : ''}</td>
+      <td>${escapar(e.frente || '—')}</td>
+      <td class="nw">${e.fecha_devolucion ? fCorta(e.fecha_devolucion) : '—'}<span class="sub2">${escapar(e.guia_salida || '')}</span></td>
+    </tr>`).join('') + (vista.length > 600 ? `<tr><td colspan="9" style="text-align:center;color:var(--gris2)">Se muestran 600 de ${vista.length}. Usa la búsqueda o los filtros.</td></tr>` : '')
+    || `<tr><td colspan="9" style="padding:30px;text-align:center;color:var(--gris2)">${lista.length ? 'Ningún equipo coincide.' : 'Todavía no hay equipos. ' + (editor ? 'Descarga la plantilla, llénala y usa «Cargar plantilla».' : '')}</td></tr>`;
+}
+
+/* Avisos: por devolver, asignados a personal cesado y equipos repetidos en obra */
+function pintarAlertas(base) {
+  const activos = base.filter(e => ACTIVO(e.movimiento));
+  const porDev = activos.filter(e => e.movimiento === 'P/DEVOLUCION');
+  const cesados = activos.filter(e => e.movimiento === 'ASIGNADO' && esCesado(e));
+  const porCod = new Map();
+  activos.filter(e => e.cod_equipo && e.cod_equipo.length > 2).forEach(e => { const k = e.proyecto + '|' + e.cod_equipo.toUpperCase(); porCod.set(k, [...(porCod.get(k) || []), e]); });
+  const dobles = [...porCod.values()].filter(v => v.length > 1).flat();
+  const linea = e => `<li data-id="${e.id}"><span class="proy p${e.proyecto}">${e.proyecto}</span> <b>${escapar(e.cod_equipo || '—')}</b> · ${escapar(e.descripcion)}${e.asignado_a ? ' · ' + escapar(e.asignado_a) : ''}${e.fecha_ingreso ? ' · ingresó ' + fCorta(e.fecha_ingreso) : ''}</li>`;
+  // cerradas: se abren al tocarlas para no tapar la lista
+  const caja = (cls, titulo, arr) => arr.length ? `<details class="alerta ${cls}"><summary><b class="t">${titulo}</b></summary><ul>${arr.map(linea).join('')}</ul></details>` : '';
+  $('alertas').innerHTML =
+    caja('roja', `⚠️ ${cesados.length} equipo${cesados.length === 1 ? '' : 's'} asignado${cesados.length === 1 ? '' : 's'} a personal cesado: recógelos o reasígnalos`, cesados) +
+    caja('', `📦 ${porDev.length} equipo${porDev.length === 1 ? '' : 's'} por devolver a UDE - Lima`, porDev) +
+    caja('', `🔁 ${dobles.length} registros con el mismo código de equipo en obra a la vez: revisa si alguno ya salió`, dobles);
+}
+
+function elegirFiltro(f) {
+  filtro = f;
+  $('chips').querySelectorAll('button').forEach(b => b.classList.toggle('activo', b.dataset.f === f));
+  pintar();
+}
+$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) elegirFiltro(b.dataset.f); });
+$('cifras').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) elegirFiltro(b.dataset.f); });
+let espera; $('fBuscar').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(pintar, 150); });
+$('fProy').addEventListener('change', pintar);
+$('fFrente').addEventListener('change', pintar);
+$('alertas').addEventListener('click', e => { const li = e.target.closest('li[data-id]'); if (li) abrir(Number(li.dataset.id)); });
+$('cuerpo').addEventListener('click', e => {
+  const p = e.target.closest('[data-persona]');
+  if (p) { $('fBuscar').value = p.dataset.persona; elegirFiltro('obra'); return; }    // todo lo que tiene esa persona
+  const tr = e.target.closest('tr[data-id]'); if (tr) abrir(Number(tr.dataset.id));
+});
+
+/* ═════ Detalle ═════ */
+function abrir(id) {
+  abierto = lista.find(e => e.id === id); if (!abierto) return;
+  const e = abierto;
+  $('eTitulo').textContent = `${e.cod_equipo || 'Sin código'} · ${e.descripcion}`;
+  const dato = (t, v) => `<div><small>${t}</small><b>${v ? escapar(v) : '—'}</b></div>`;
+  $('eFicha').innerHTML = dato('Proyecto', PROY[e.proyecto]) + dato('Código AAFF / lote', e.codigo_aaff) + dato('Material SAP', e.material) +
+    dato('Modelo', e.modelo) + dato('N° serie', e.serie) + dato('Ingreso', e.fecha_ingreso && fCorta(e.fecha_ingreso)) + dato('Guía de ingreso', e.guia_ingreso) +
+    dato('Días en el proyecto', e.fecha_ingreso ? String(Math.max(0, dias(e.fecha_ingreso, e.fecha_devolucion || hoyISO()))) : '') +
+    dato('Frente anterior', e.frente_anterior) + dato('Asignación anterior', e.asignado_anterior);
+  $('eMov').value = e.movimiento; $('eAsig').value = e.asignado_a || ''; $('eFrente').value = e.frente || ''; $('eCargo').value = e.cargo || '';
+  $('eDev').value = e.fecha_devolucion || ''; $('eGuiaSal').value = e.guia_salida || ''; $('eObs').value = e.observaciones || '';
+  ['eMov', 'eAsig', 'eFrente', 'eCargo', 'eDev', 'eGuiaSal', 'eObs'].forEach(c => $(c).disabled = !editor);
+  $('eGuardar').hidden = !editor; $('eEliminar').hidden = !yo.es_admin; $('eFallo').textContent = '';
+  // el mismo equipo en otros ingresos (historial de estadías)
+  const otras = e.cod_equipo && e.cod_equipo.length > 2 ? lista.filter(x => x.id !== e.id && (x.cod_equipo || '').toUpperCase() === e.cod_equipo.toUpperCase()) : [];
+  $('bloqueOtras').hidden = !otras.length;
+  $('eOtras').innerHTML = otras.map(x => `<li data-id="${x.id}" style="cursor:pointer"><span class="mov ${x.movimiento}">${x.movimiento}</span> <span class="proy p${x.proyecto}">${x.proyecto}</span>
+    ingresó ${fCorta(x.fecha_ingreso)} (${escapar(x.guia_ingreso || 's/guía')})${x.fecha_devolucion ? ` · salió ${fCorta(x.fecha_devolucion)} (${escapar(x.guia_salida || 's/guía')})` : ''}<small>${escapar(x.asignado_a || '')}</small></li>`).join('');
+  $('eHist').innerHTML = '<li>Cargando…</li>';
+  sb.from('equipos_menores_historial').select('*').eq('equipo_id', e.id).order('fecha', { ascending: false }).then(({ data }) => {
+    $('eHist').innerHTML = (data || []).map(h => `<li><b>${escapar(h.accion)}</b>${h.detalle ? ' · ' + escapar(h.detalle) : ''}<small>${fechaHora(h.fecha)} · ${escapar(h.por_nombre || '')}</small></li>`).join('') || '<li>Sin movimientos.</li>';
+  });
+  $('veloEq').classList.add('abierto');
+}
+$('eOtras').addEventListener('click', e => { const li = e.target.closest('li[data-id]'); if (li) abrir(Number(li.dataset.id)); });
+$('eMov').addEventListener('change', () => {
+  if ($('eMov').value === 'DESMOVILIZADO' && !$('eDev').value) $('eDev').value = hoyISO();
+  if ($('eMov').value === 'ASIGNADO') $('eAsig').focus();
+});
+$('formEq').addEventListener('submit', async ev => {
+  ev.preventDefault(); if (!editor) return;
+  const d = { movimiento: $('eMov').value, asignado_a: $('eAsig').value.trim(), frente: $('eFrente').value.trim(), cargo: $('eCargo').value.trim(),
+    fecha_devolucion: $('eDev').value, guia_salida: $('eGuiaSal').value.trim(), observaciones: $('eObs').value.trim() };
+  if (d.movimiento === 'ASIGNADO' && d.asignado_a.length < 2) return $('eFallo').textContent = 'Escribe a quién se asigna el equipo.';
+  if (d.movimiento === 'DESMOVILIZADO' && !d.fecha_devolucion) return $('eFallo').textContent = 'Pon la fecha de devolución.';
+  $('eGuardar').disabled = true;
+  const { data, error } = await sb.rpc('guardar_equipo_menor', { p_id: abierto.id, p_datos: d });
+  $('eGuardar').disabled = false;
+  if (error) { $('eFallo').textContent = mensajeError(error); return; }
+  lista[lista.findIndex(x => x.id === data.id)] = data; cerrar('veloEq'); pintar(); aviso('Cambio guardado');
+});
+$('eEliminar').addEventListener('click', async () => {
+  if (!confirm(`¿Eliminar este registro de ${abierto.cod_equipo || abierto.descripcion}? No se puede deshacer.`)) return;
+  const { error } = await sb.rpc('eliminar_equipo_menor', { p_id: abierto.id });
+  if (error) { $('eFallo').textContent = mensajeError(error); return; }
+  lista = lista.filter(x => x.id !== abierto.id); cerrar('veloEq'); pintar(); aviso('Registro eliminado');
+});
+
+/* ═════ Plantilla: lectura ═════
+   Acepta la plantilla estándar y también el formato de control actual (hojas «Eq menores Bateas» / «Eq menores TSF+3»). */
+const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const COLS = {
+  proyecto: 'proyecto', fing: 'fecha_ingreso', fingreso: 'fecha_ingreso', fechaingreso: 'fecha_ingreso', fechadeingreso: 'fecha_ingreso',
+  guiaing: 'guia_ingreso', guiaingreso: 'guia_ingreso', guiadeingreso: 'guia_ingreso',
+  codigoaafflote: 'codigo_aaff', codigoaaff: 'codigo_aaff', aaff: 'codigo_aaff', material: 'material', descripcion: 'descripcion',
+  codequipo: 'cod_equipo', codigoequipo: 'cod_equipo', codigodeequipo: 'cod_equipo', nserie: 'serie', serie: 'serie', nroserie: 'serie', modelo: 'modelo',
+  movimiento: 'movimiento', fechadevoluc: 'fecha_devolucion', fechadevolucion: 'fecha_devolucion', fechadedevolucion: 'fecha_devolucion',
+  guiasalida: 'guia_salida', guiadesalida: 'guia_salida', asignacionubicacion: 'asignado_a', asignacion: 'asignado_a', asignadoa: 'asignado_a',
+  frente: 'frente', cargo: 'cargo', ultimofrente: 'frente_anterior', frenteant: 'frente_anterior', frenteanterior: 'frente_anterior',
+  asignacionanterior: 'asignado_anterior', usuarioanterior: 'asignado_anterior', observaciones: 'observaciones', observacion: 'observaciones'
+};
+const proyDe = v => { const t = norm(v); return t.startsWith('0174') || t.includes('batea') ? '0174' : t.startsWith('0171') || t.startsWith('0154') || t.includes('tsf') ? '0171' : ''; };
+const txt = v => {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(v);
+  const t = String(v).trim();
+  return /^-+$/.test(t) ? '' : t;                       // «-» y « -» = vacío
+};
+function fechaDe(v) {   // Date de Excel, número de serie o texto dd/mm/aaaa → aaaa-mm-dd ('' vacío, null inválida)
+  if (v === null || v === undefined || v === '') return '';
+  if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+  if (typeof v === 'number') { const d = XLSX.SSF.parse_date_code(v); return d ? `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}` : null; }
+  const m = String(v).trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
+  if (!m) return String(v).trim() ? null : '';
+  let [, d, mo, y] = m.map(Number); if (y < 100) y += 2000;
+  const f = new Date(y, mo - 1, d);
+  return f.getFullYear() === y && f.getMonth() === mo - 1 && f.getDate() === d ? `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null;
+}
+
+$('btnCargar').addEventListener('click', () => { $('archivo').value = ''; $('archivo').click(); });
+$('archivo').addEventListener('change', async () => {
+  const file = $('archivo').files[0]; if (!file) return;
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    filasCarga = []; const errores = [], avisos = [], hojas = [];
+    for (const nombre of wb.SheetNames) {
+      if (/instruc/i.test(nombre)) continue;
+      const m = XLSX.utils.sheet_to_json(wb.Sheets[nombre], { header: 1, defval: null, raw: true });
+      // la fila de títulos es la que tiene DESCRIPCION y MOVIMIENTO (puede haber un título arriba)
+      const iCab = m.slice(0, 15).findIndex(r => r && r.some(c => norm(c) === 'descripcion') && r.some(c => norm(c) === 'movimiento'));
+      if (iCab < 0) continue;
+      const mapa = {}; m[iCab].forEach((c, i) => { const k = COLS[norm(c)]; if (k && !(k in mapa)) mapa[k] = i; });
+      const proyHoja = proyDe(nombre);
+      let n = 0;
+      for (let r = iCab + 1; r < m.length; r++) {
+        const fila = m[r] || [], g = k => mapa[k] === undefined ? null : fila[mapa[k]];
+        const f = {};
+        ['guia_ingreso', 'codigo_aaff', 'material', 'descripcion', 'cod_equipo', 'serie', 'modelo', 'guia_salida', 'asignado_a', 'frente', 'cargo', 'frente_anterior', 'asignado_anterior', 'observaciones']
+          .forEach(k => f[k] = txt(g(k)));
+        if (!f.descripcion && !f.cod_equipo) continue;
+        if (/fila de ejemplo/i.test(f.observaciones)) continue;
+        const fila_ = `Hoja «${nombre}» fila ${r + 1}`;
+        f.proyecto = proyDe(g('proyecto')) || proyHoja;
+        f.movimiento = txt(g('movimiento')).toUpperCase().replace(/\s+/g, '').replace('DEVOLUCIÓN', 'DEVOLUCION');
+        for (const k of ['fecha_ingreso', 'fecha_devolucion']) {
+          const v = fechaDe(g(k));
+          if (v === null) { avisos.push(`${fila_}: la ${k === 'fecha_ingreso' ? 'fecha de ingreso' : 'fecha de devolución'} «${txt(g(k))}» no es una fecha; se deja vacía`); f[k] = ''; } else f[k] = v;
+        }
+        const falta = [!f.proyecto && 'PROYECTO', !f.descripcion && 'DESCRIPCION', !MOVS.includes(f.movimiento) && `MOVIMIENTO («${f.movimiento || 'vacío'}»)`].filter(Boolean);
+        if (falta.length) { errores.push(`${fila_} (${f.cod_equipo || f.descripcion || 's/d'}): falta o no vale ${falta.join(', ')}`); continue; }
+        if (f.movimiento === 'DESMOVILIZADO' && !f.guia_salida) avisos.push(`${fila_} (${f.cod_equipo}): DESMOVILIZADO sin guía de salida`);
+        filasCarga.push(f); n++;
+      }
+      hojas.push(`${nombre}: ${n}`);
+    }
+    if (!hojas.length) throw new Error('No encontré las columnas DESCRIPCION y MOVIMIENTO. Usa la plantilla de equipos menores.');
+    // repetidos dentro del mismo archivo (misma clave): se carga el primero
+    const vistas = new Set(), repetidos = [];
+    filasCarga = filasCarga.filter(f => { const k = claveDe(f); if (vistas.has(k)) { repetidos.push(`${f.cod_equipo || f.descripcion} · ${f.guia_ingreso}`); return false; } vistas.add(k); return true; });
+    previa(file.name, hojas, errores, avisos, repetidos);
+    $('veloCarga').classList.add('abierto');
+  } catch (e) { aviso(mensajeError(e), 'error'); }
+});
+function previa(nombre, hojas, errores, avisos, repetidos) {
+  const actual = new Map(lista.map(e => [claveDe(e), e]));
+  let nuevas = 0, cambian = 0, iguales = 0;
+  const CMP = ['fecha_ingreso', 'guia_ingreso', 'codigo_aaff', 'material', 'descripcion', 'cod_equipo', 'serie', 'modelo', 'movimiento', 'fecha_devolucion', 'guia_salida', 'asignado_a', 'frente', 'cargo', 'frente_anterior', 'asignado_anterior', 'observaciones'];
+  for (const f of filasCarga) {
+    const a = actual.get(claveDe(f));
+    if (!a) nuevas++; else if (CMP.some(k => (f[k] || '') !== (a[k] || ''))) cambian++; else iguales++;
+  }
+  const porProy = p => filasCarga.filter(f => f.proyecto === p).length;
+  $('cConfirmar').disabled = !filasCarga.length;
+  $('cConfirmar').dataset.archivo = nombre;
+  const lst = arr => `<ul>${arr.slice(0, 60).map(x => `<li>${escapar(x)}</li>`).join('')}${arr.length > 60 ? `<li>… y ${arr.length - 60} más</li>` : ''}</ul>`;
+  $('cFallo').textContent = '';
+  $('cResumen').innerHTML = `<div class="prev">
+      Archivo: <b>${escapar(nombre)}</b> · hojas leídas: ${hojas.map(escapar).join(' · ')}<br>
+      Filas válidas: <b>${filasCarga.length}</b> (0174 Bateas: ${porProy('0174')} · 0171 TSF 3: ${porProy('0171')})<br>
+      <b style="color:var(--verde)">Nuevas: ${nuevas}</b> · <b style="color:var(--ambar)">Se actualizan: ${cambian}</b> · Sin cambios: ${iguales}<br>
+      <span class="sub2" style="font-size:13px">Los equipos que no vienen en el archivo no se tocan.</span></div>
+    ${errores.length ? `<div class="prev mal" style="margin-top:8px">❌ <b>${errores.length} fila${errores.length === 1 ? '' : 's'} no se cargan</b> (corrígelas en el Excel y vuelve a subirlo):${lst(errores)}</div>` : ''}
+    ${repetidos.length ? `<div class="prev ojo" style="margin-top:8px">🔁 <b>${repetidos.length} fila${repetidos.length === 1 ? '' : 's'} repetida${repetidos.length === 1 ? '' : 's'}</b> en el archivo (mismo equipo, AAFF y guía): se carga solo la primera.${lst(repetidos)}</div>` : ''}
+    ${avisos.length ? `<div class="prev ojo" style="margin-top:8px">⚠️ <b>${avisos.length} aviso${avisos.length === 1 ? '' : 's'}</b> (se cargan igual):${lst(avisos)}</div>` : ''}`;
+}
+$('cConfirmar').addEventListener('click', async () => {
+  const btn = $('cConfirmar'); btn.disabled = true; btn.textContent = 'Cargando…';
+  const { data, error } = await sb.rpc('cargar_equipos_menores', { p_archivo: btn.dataset.archivo, p_filas: filasCarga });
+  btn.disabled = false; btn.textContent = 'Cargar';
+  if (error) { $('cFallo').textContent = mensajeError(error); return; }
+  cerrar('veloCarga');
+  aviso(`Plantilla cargada: ${data.nuevas} nuevos, ${data.actualizadas} actualizados, ${data.sin_cambio} sin cambios`);
+  await cargar();
+});
+
+/* ═════ Descargar en el mismo formato de la plantilla (para corregir y volver a cargar) ═════ */
+$('btnExportar').addEventListener('click', () => {
+  const proy = $('fProy').value, datos = lista.filter(e => !proy || e.proyecto === proy);
+  if (!datos.length) { aviso('No hay equipos para descargar', 'info'); return; }
+  const filas = datos.map(e => ({
+    'PROYECTO': e.proyecto === '0174' ? '0174 - BATEAS' : '0171 - TSF 3', 'F. INGRESO': e.fecha_ingreso ? aFecha(e.fecha_ingreso) : '', 'GUIA INGRESO': e.guia_ingreso || '',
+    'CODIGO AAFF / LOTE': e.codigo_aaff || '', 'MATERIAL': e.material || '', 'DESCRIPCION': e.descripcion, 'COD. EQUIPO': e.cod_equipo || '', 'N° SERIE': e.serie || '',
+    'MODELO': e.modelo || '', 'MOVIMIENTO': e.movimiento, 'FECHA DEVOLUCION': e.fecha_devolucion ? aFecha(e.fecha_devolucion) : '', 'GUIA SALIDA': e.guia_salida || '',
+    'ASIGNACION / UBICACION': e.asignado_a || '', 'FRENTE': e.frente || '', 'CARGO': e.cargo || '', 'FRENTE ANTERIOR': e.frente_anterior || '',
+    'ASIGNACION ANTERIOR': e.asignado_anterior || '', 'OBSERVACIONES': e.observaciones || '' }));
+  const hoja = XLSX.utils.json_to_sheet(filas, { cellDates: true, dateNF: 'dd/mm/yyyy' });
+  hoja['!cols'] = [16, 12, 13, 17, 12, 34, 12, 14, 16, 15, 14, 13, 30, 22, 28, 16, 28, 30].map(wch => ({ wch }));
+  hoja['!autofilter'] = { ref: hoja['!ref'] };
+  const libro = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(libro, hoja, 'EQUIPOS');
+  XLSX.writeFile(libro, `Equipos_menores_${proy || 'todos'}_${hoyISO()}.xlsx`);
+});
+
+/* ═════ Arranque ═════ */
+(async () => {
+  yo = await exigirSesion();
+  editor = yo.rol === 'almacen' || yo.es_admin;
+  $('quienNombre').textContent = yo.nombre;
+  $('quienRol').textContent = ROLES[yo.rol] + (yo.es_admin ? ' · Administrador' : '');
+  $('btnCargar').hidden = !editor;
+  await cargar();
+})();
+</script>
+</body>
+</html>
